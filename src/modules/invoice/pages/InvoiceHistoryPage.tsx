@@ -182,13 +182,23 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Invoice No.</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Issuer Company</TableHead>
-                    <TableHead>Buyer (Bill to)</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Amount (₹)</TableHead>
-                    <TableHead className="text-right w-[120px]">
+                    <TableHead className="min-w-[130px] whitespace-nowrap">
+                      Invoice No.
+                    </TableHead>
+                    <TableHead className="min-w-[110px] whitespace-nowrap">
+                      Date
+                    </TableHead>
+                    <TableHead className="min-w-[180px]">
+                      Issuer Company
+                    </TableHead>
+                    <TableHead className="min-w-[180px]">
+                      Buyer (Bill to)
+                    </TableHead>
+                    <TableHead className="min-w-[120px]">Status</TableHead>
+                    <TableHead className="text-right min-w-[130px] whitespace-nowrap">
+                      Amount (₹)
+                    </TableHead>
+                    <TableHead className="text-right min-w-[110px] w-[110px]">
                       Actions
                     </TableHead>
                   </TableRow>

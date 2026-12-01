@@ -66,12 +66,14 @@ export const QUANTITY_UNIT_OPTIONS = [
 
 // 5. Tax Preset Radio Options
 export enum TaxPreset {
+  NO_GST = "NO_GST",
   IGST_18 = "IGST_18",
   CGST_SGST_9 = "CGST_SGST_9",
   CUSTOM = "CUSTOM",
 }
 
 export const TAX_PRESET_OPTIONS = [
+  { value: TaxPreset.NO_GST, label: "No GST" },
   { value: TaxPreset.IGST_18, label: "IGST 18% (Inter-State)" },
   { value: TaxPreset.CGST_SGST_9, label: "CGST 9% + SGST 9% (Intra-State)" },
   { value: TaxPreset.CUSTOM, label: "Custom GST Entries" },

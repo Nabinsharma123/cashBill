@@ -114,9 +114,9 @@ export const ProductListPage: React.FC = () => {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[60px]">No.</TableHead>
-                  <TableHead>Product Name</TableHead>
-                  <TableHead className="text-right w-[110px]">
+                  <TableHead className="min-w-[60px] w-[60px]">No.</TableHead>
+                  <TableHead className="min-w-[240px]">Product Name</TableHead>
+                  <TableHead className="text-right min-w-[110px] w-[110px]">
                     Actions
                   </TableHead>
                 </TableRow>

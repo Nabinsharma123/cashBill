@@ -178,13 +178,21 @@ export const TransactionLedgerPage: React.FC = () => {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[60px]">No.</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Party</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead>Invoice</TableHead>
-                    <TableHead className="text-right">Debit (₹)</TableHead>
-                    <TableHead className="text-right">Credit (₹)</TableHead>
+                    <TableHead className="min-w-[60px] w-[60px]">No.</TableHead>
+                    <TableHead className="min-w-[110px] whitespace-nowrap">
+                      Date
+                    </TableHead>
+                    <TableHead className="min-w-[180px]">Party</TableHead>
+                    <TableHead className="min-w-[220px]">Description</TableHead>
+                    <TableHead className="min-w-[130px] whitespace-nowrap">
+                      Invoice
+                    </TableHead>
+                    <TableHead className="text-right min-w-[130px] whitespace-nowrap">
+                      Debit (₹)
+                    </TableHead>
+                    <TableHead className="text-right min-w-[130px] whitespace-nowrap">
+                      Credit (₹)
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

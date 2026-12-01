@@ -125,15 +125,8 @@ export const CreateInvoicePage: React.FC = () => {
           rate: 0,
         },
       ],
-      taxPreset: TaxPreset.IGST_18,
-      gstEntries: [
-        {
-          id: nanoid(5),
-          type: GstType.IGST,
-          rate: GstRate.RATE_18,
-          amount: 0,
-        },
-      ],
+      taxPreset: TaxPreset.NO_GST,
+      gstEntries: [],
       roundOff: 0,
       transport: "",
       declaration:
@@ -260,7 +253,9 @@ export const CreateInvoicePage: React.FC = () => {
 
   const onGstPresetChange = (value: TaxPreset) => {
     setValue("taxPreset", value);
-    if (value === TaxPreset.IGST_18) {
+    if (value === TaxPreset.NO_GST) {
+      setValue("gstEntries", []);
+    } else if (value === TaxPreset.IGST_18) {
       setValue("gstEntries", [
         {
           id: nanoid(5),
@@ -1033,6 +1028,8 @@ export const CreateInvoicePage: React.FC = () => {
                 />
 
                 {/* GST Entries */}
+                {useWatch({ control, name: "taxPreset" }) !==
+                  TaxPreset.NO_GST && (
                 <div className="space-y-2">
                   <div className="flex justify-between items-center">
                     <Label className="text-xs font-semibold text-foreground">
@@ -1187,6 +1184,7 @@ export const CreateInvoicePage: React.FC = () => {
                     )}
                   </div>
                 </div>
+                )}
 
                 {/* Round Off */}
                 <div className="max-w-[220px]">

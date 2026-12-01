@@ -117,12 +117,12 @@ export const CompanyListPage: React.FC = () => {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[60px]">No.</TableHead>
-                  <TableHead>Company Name</TableHead>
-                  <TableHead>GSTIN / UIN</TableHead>
-                  <TableHead>State</TableHead>
-                  <TableHead>Address</TableHead>
-                  <TableHead className="text-right w-[110px]">
+                  <TableHead className="min-w-[60px] w-[60px]">No.</TableHead>
+                  <TableHead className="min-w-[180px]">Company Name</TableHead>
+                  <TableHead className="min-w-[150px]">GSTIN / UIN</TableHead>
+                  <TableHead className="min-w-[150px]">State</TableHead>
+                  <TableHead className="min-w-[220px]">Address</TableHead>
+                  <TableHead className="text-right min-w-[110px] w-[110px]">
                     Actions
                   </TableHead>
                 </TableRow>
