@@ -7,22 +7,27 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import {
+  Field,
+  FieldContent,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertVariant } from "@/constants/enums";
 import { useAlert } from "@/context/AlertDialogContext";
 import { formatINR } from "@/lib/utils";
-import React, { useEffect, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import React, { useEffect } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { TInvoiceSchema } from "../schema";
+import { invoiceCancelSchema, InvoiceCancelSchemaType } from "../zod";
 
 interface InvoiceCancelDialogProps {
   isOpen: boolean;
   invoice: TInvoiceSchema["Doc"] | null;
   onClose: () => void;
-  onConfirm: (payload: {
-    reason: string;
-    createReversalLedger: boolean;
-  }) => Promise<any>;
+  onConfirm: (payload: InvoiceCancelSchemaType) => Promise<any>;
 }
 
 export const InvoiceCancelDialog: React.FC<InvoiceCancelDialogProps> = ({
@@ -31,34 +36,34 @@ export const InvoiceCancelDialog: React.FC<InvoiceCancelDialogProps> = ({
   onClose,
   onConfirm,
 }) => {
-  const [reason, setReason] = useState("");
-  const [createReversalLedger, setCreateReversalLedger] = useState(true);
-  const [error, setError] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const { showAlert } = useAlert();
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    formState: { isSubmitting },
+  } = useForm<InvoiceCancelSchemaType>({
+    resolver: zodResolver(invoiceCancelSchema),
+    defaultValues: {
+      reason: "",
+      createReversalLedger: true,
+    },
+  });
 
   useEffect(() => {
     if (isOpen) {
-      setReason("");
-      setCreateReversalLedger(true);
-      setError("");
-    }
-  }, [isOpen, invoice?.id]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = reason.trim();
-    if (!trimmed) {
-      setError("Please enter a cancellation reason.");
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      await onConfirm({
-        reason: trimmed,
-        createReversalLedger,
+      reset({
+        reason: "",
+        createReversalLedger: true,
       });
+    }
+  }, [isOpen, invoice?.id, reset]);
+
+  const onFormSubmit = async (data: InvoiceCancelSchemaType) => {
+    try {
+      await onConfirm(data);
+      reset();
       onClose();
     } catch (err: any) {
       showAlert({
@@ -66,8 +71,6 @@ export const InvoiceCancelDialog: React.FC<InvoiceCancelDialogProps> = ({
         message: err?.message || String(err),
         variant: AlertVariant.DESTRUCTIVE,
       });
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -83,34 +86,50 @@ export const InvoiceCancelDialog: React.FC<InvoiceCancelDialogProps> = ({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 py-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="cancel-reason">Cancellation Reason *</Label>
-            <Textarea
-              id="cancel-reason"
-              rows={3}
-              placeholder="Enter reason for canceling this invoice..."
-              value={reason}
-              onChange={(e) => {
-                setReason(e.target.value);
-                if (error) setError("");
-              }}
-            />
-            {error && <p className="text-xs text-destructive">{error}</p>}
-          </div>
+        <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-4 py-2">
+          <Controller
+            control={control}
+            name="reason"
+            render={({ field, fieldState }) => (
+              <Field>
+                <FieldLabel required>Cancellation Reason</FieldLabel>
+                <FieldContent>
+                  <Textarea
+                    rows={3}
+                    placeholder="Enter reason for canceling this invoice..."
+                    {...field}
+                  />
+                  {fieldState?.invalid && (
+                    <FieldError errors={[fieldState?.error]} />
+                  )}
+                </FieldContent>
+              </Field>
+            )}
+          />
 
-          <label className="flex items-start gap-2.5 rounded-md border border-border bg-muted/40 p-3 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={createReversalLedger}
-              onChange={(e) => setCreateReversalLedger(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-input accent-primary cursor-pointer"
-            />
-            <span className="text-sm leading-snug text-foreground">
-              Also record a credit ledger entry to reverse this invoice amount
-              {invoice ? ` (₹ ${formatINR(invoice.totalAmount)})` : ""}
-            </span>
-          </label>
+          <Controller
+            control={control}
+            name="createReversalLedger"
+            render={({ field }) => (
+              <Field>
+                <FieldContent>
+                  <label className="flex items-start gap-2.5 rounded-md border border-border bg-muted/40 p-3 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={field.value}
+                      onChange={(e) => field.onChange(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-input accent-primary cursor-pointer"
+                    />
+                    <span className="text-sm leading-snug text-foreground">
+                      Also record a credit ledger entry to reverse this invoice
+                      amount
+                      {invoice ? ` (₹ ${formatINR(invoice.totalAmount)})` : ""}
+                    </span>
+                  </label>
+                </FieldContent>
+              </Field>
+            )}
+          />
 
           <DialogFooter className="pt-2">
             <Button

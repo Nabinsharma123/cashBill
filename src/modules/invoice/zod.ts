@@ -60,7 +60,7 @@ export const invoiceFormSchema = z.object({
     },
   ),
   items: z.array(invoiceItemFormSchema).min(1, "Add at least one product item"),
-  taxPreset: z.nativeEnum(TaxPreset).default(TaxPreset.IGST_18),
+  taxPreset: z.nativeEnum(TaxPreset).default(TaxPreset.NO_GST),
   gstEntries: z.array(gstEntryFormSchema),
   roundOff: numberSchema("Round off"),
   transport: z
@@ -72,5 +72,12 @@ export const invoiceFormSchema = z.object({
 });
 
 export type InvoiceFormSchemaType = z.infer<typeof invoiceFormSchema>;
+
+export const invoiceCancelSchema = z.object({
+  reason: stringSchema("Cancellation reason", 1, 500),
+  createReversalLedger: z.boolean(),
+});
+
+export type InvoiceCancelSchemaType = z.infer<typeof invoiceCancelSchema>;
 
 export { TaxPreset };

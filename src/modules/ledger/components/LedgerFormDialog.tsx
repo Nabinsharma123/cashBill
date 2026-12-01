@@ -9,7 +9,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import {
+  Field,
+  FieldContent,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertVariant } from "@/constants/enums";
 import { useAlert } from "@/context/AlertDialogContext";
@@ -17,7 +22,7 @@ import { formatINR, getTodayFormatted } from "@/lib/utils";
 import { useGetAllParties } from "@/modules/party/hooks";
 import { zodResolver } from "@hookform/resolvers/zod";
 import React, { useEffect, useMemo } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { TLedgerSchema } from "../schema";
 import { ledgerFormSchema, LedgerFormSchemaType } from "../zod";
 
@@ -43,11 +48,9 @@ export const LedgerFormDialog: React.FC<LedgerFormDialogProps> = ({
 
   const {
     control,
-    register,
     handleSubmit,
     reset,
-    watch,
-    formState: { errors, isSubmitting },
+    formState: { isSubmitting },
   } = useForm<LedgerFormSchemaType>({
     resolver: zodResolver(ledgerFormSchema),
     defaultValues: {
@@ -82,9 +85,9 @@ export const LedgerFormDialog: React.FC<LedgerFormDialogProps> = ({
     [parties],
   );
 
-  const selectedPartyId = watch("partyId");
-  const entryType = watch("type");
-  const amountValue = watch("amount") || 0;
+  const selectedPartyId = useWatch({ control, name: "partyId" });
+  const entryType = useWatch({ control, name: "type" });
+  const amountValue = useWatch({ control, name: "amount" }) || 0;
 
   const selectedParty = useMemo(
     () => parties.find((p) => p.id === selectedPartyId) || null,
@@ -125,28 +128,29 @@ export const LedgerFormDialog: React.FC<LedgerFormDialogProps> = ({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-4 py-2">
-          <div className="space-y-1.5">
-            <Label>Party / Buyer *</Label>
-            <Controller
-              name="partyId"
-              control={control}
-              render={({ field }) => (
-                <Combobox
-                  value={field.value || null}
-                  onChange={(val) => field.onChange(Number(val) || 0)}
-                  options={partyOptions}
-                  placeholder="Select party..."
-                  searchPlaceholder="Search party by name or GSTIN..."
-                  emptyText="No parties found."
-                />
-              )}
-            />
-            {errors.partyId && (
-              <p className="text-xs text-destructive">
-                {errors.partyId.message}
-              </p>
+          <Controller
+            name="partyId"
+            control={control}
+            render={({ field, fieldState }) => (
+              <Field>
+                <FieldLabel required>Party / Buyer</FieldLabel>
+                <FieldContent>
+                  <Combobox
+                    ref={field.ref}
+                    value={field.value || null}
+                    onChange={(val) => field.onChange(Number(val) || 0)}
+                    options={partyOptions}
+                    placeholder="Select party..."
+                    searchPlaceholder="Search party by name or GSTIN..."
+                    emptyText="No parties found."
+                  />
+                  {fieldState?.invalid && (
+                    <FieldError errors={[fieldState?.error]} />
+                  )}
+                </FieldContent>
+              </Field>
             )}
-          </div>
+          />
 
           {selectedParty && (
             <div className="grid grid-cols-2 gap-3 rounded-md border border-border bg-muted/40 p-3">
@@ -174,106 +178,124 @@ export const LedgerFormDialog: React.FC<LedgerFormDialogProps> = ({
           )}
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Entry Date *</Label>
-              <div>
-                <Controller
-                  name="entryDate"
-                  control={control}
-                  render={({ field }) => (
+            <Controller
+              name="entryDate"
+              control={control}
+              render={({ field, fieldState }) => (
+                <Field>
+                  <FieldLabel required>Entry Date</FieldLabel>
+                  <FieldContent>
                     <DatePicker
                       value={field.value}
                       onChange={(val) => field.onChange(val || "")}
                     />
-                  )}
-                />
-              </div>
-              {errors.entryDate && (
-                <p className="text-xs text-destructive">
-                  {errors.entryDate.message}
-                </p>
+                    {fieldState?.invalid && (
+                      <FieldError errors={[fieldState?.error]} />
+                    )}
+                  </FieldContent>
+                </Field>
               )}
-            </div>
+            />
 
-            <div className="space-y-1.5">
-              <Label>Transaction Type *</Label>
-              <Controller
-                name="type"
-                control={control}
-                render={({ field }) => (
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      type="button"
-                      variant={field.value === "CREDIT" ? "default" : "outline"}
-                      className={
-                        field.value === "CREDIT"
-                          ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                          : "text-emerald-600 border-emerald-600/30 hover:bg-emerald-50"
-                      }
-                      onClick={() => field.onChange("CREDIT")}
-                    >
-                      Credit (+)
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={
-                        field.value === "DEBIT" ? "destructive" : "outline"
-                      }
-                      className={
-                        field.value === "DEBIT"
-                          ? ""
-                          : "text-destructive border-destructive/30 hover:bg-destructive/10"
-                      }
-                      onClick={() => field.onChange("DEBIT")}
-                    >
-                      Debit (-)
-                    </Button>
-                  </div>
-                )}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="ledger-amount"
-              className={
-                entryType === "DEBIT"
-                  ? "text-destructive"
-                  : "text-emerald-600"
-              }
-            >
-              {entryType === "DEBIT" ? "Debit Amount (₹) *" : "Credit Amount (₹) *"}
-            </Label>
             <Controller
-              name="amount"
+              name="type"
               control={control}
-              render={({ field }) => (
-                <NumberField
-                  id="ledger-amount"
-                  min={0}
-                  step="0.01"
-                  value={field.value ?? 0}
-                  onValueChange={field.onChange}
-                />
+              render={({ field, fieldState }) => (
+                <Field>
+                  <FieldLabel required>Transaction Type</FieldLabel>
+                  <FieldContent>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        variant={
+                          field.value === "CREDIT" ? "default" : "outline"
+                        }
+                        className={
+                          field.value === "CREDIT"
+                            ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                            : "text-emerald-600 border-emerald-600/30 hover:bg-emerald-50"
+                        }
+                        onClick={() => field.onChange("CREDIT")}
+                      >
+                        Credit (+)
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={
+                          field.value === "DEBIT" ? "destructive" : "outline"
+                        }
+                        className={
+                          field.value === "DEBIT"
+                            ? ""
+                            : "text-destructive border-destructive/30 hover:bg-destructive/10"
+                        }
+                        onClick={() => field.onChange("DEBIT")}
+                      >
+                        Debit (-)
+                      </Button>
+                    </div>
+                    {fieldState?.invalid && (
+                      <FieldError errors={[fieldState?.error]} />
+                    )}
+                  </FieldContent>
+                </Field>
               )}
             />
-            {errors.amount && (
-              <p className="text-xs text-destructive">
-                {errors.amount.message}
-              </p>
-            )}
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="ledger-description">Description</Label>
-            <Textarea
-              id="ledger-description"
-              rows={2}
-              placeholder="Payment mode, cheque/UTR reference, or remarks..."
-              {...register("description")}
-            />
-          </div>
+          <Controller
+            name="amount"
+            control={control}
+            render={({ field, fieldState }) => (
+              <Field>
+                <FieldLabel
+                  required
+                  className={
+                    entryType === "DEBIT"
+                      ? "text-destructive"
+                      : "text-emerald-600"
+                  }
+                >
+                  {entryType === "DEBIT"
+                    ? "Debit Amount (₹)"
+                    : "Credit Amount (₹)"}
+                </FieldLabel>
+                <FieldContent>
+                  <NumberField
+                    min={0}
+                    step="0.01"
+                    onFocus={(e) => e.target.select()}
+                    value={field.value ?? 0}
+                    onValueChange={field.onChange}
+                  />
+                  {fieldState?.invalid && (
+                    <FieldError errors={[fieldState?.error]} />
+                  )}
+                </FieldContent>
+              </Field>
+            )}
+          />
+
+          <Controller
+            name="description"
+            control={control}
+            render={({ field, fieldState }) => (
+              <Field>
+                <FieldLabel>Description</FieldLabel>
+                <FieldContent>
+                  <Textarea
+                    rows={2}
+                    placeholder="Payment mode, cheque/UTR reference, or remarks..."
+                    {...field}
+                    value={field.value ?? ""}
+                  />
+                  {fieldState?.invalid && (
+                    <FieldError errors={[fieldState?.error]} />
+                  )}
+                </FieldContent>
+              </Field>
+            )}
+          />
 
           <DialogFooter className="pt-2">
             <Button type="button" variant="outline" onClick={onClose}>

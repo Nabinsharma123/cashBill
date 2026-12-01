@@ -49,7 +49,7 @@ export function getDatabase() {
   const db = drizzle(instance, { schema });
 
   initTables(db);
-  seedInitialData(db);
+  // seedInitialData(db);
   drizzleDb = db;
 }
 
@@ -143,33 +143,6 @@ function initTables(drizzleDb: BetterSQLite3Database<typeof schema>) {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
-
-  // Migrate existing tables if columns were added in newer versions
-  ensureColumn(drizzleDb, "parties", "amount", "REAL NOT NULL DEFAULT 0");
-  ensureColumn(
-    drizzleDb,
-    "invoices",
-    "is_canceled",
-    "INTEGER NOT NULL DEFAULT 0",
-  );
-  ensureColumn(drizzleDb, "invoices", "cancel_reason", "TEXT DEFAULT ''");
-}
-
-function ensureColumn(
-  db: BetterSQLite3Database<typeof schema>,
-  tableName: string,
-  columnName: string,
-  columnDef: string,
-) {
-  const columns = db.all<{ name: string }>(
-    sql.raw(`PRAGMA table_info(${tableName})`),
-  );
-  const exists = columns.some((col) => col.name === columnName);
-  if (!exists) {
-    db.run(
-      sql.raw(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDef}`),
-    );
-  }
 }
 
 function seedInitialData(drizzleDb: BetterSQLite3Database<typeof schema>) {

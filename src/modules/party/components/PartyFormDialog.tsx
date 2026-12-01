@@ -6,14 +6,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Field,
+  FieldContent,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertVariant } from "@/constants/enums";
 import { useAlert } from "@/context/AlertDialogContext";
 import { zodResolver } from "@hookform/resolvers/zod";
 import React, { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { TPartySchema } from "../schema";
 import { partyFormSchema, PartyFormSchemaType } from "../zod";
 
@@ -31,11 +36,10 @@ export const PartyFormDialog: React.FC<PartyFormDialogProps> = ({
   initialData,
 }) => {
   const {
-    register,
+    control,
     handleSubmit,
     reset,
-    setValue,
-    formState: { errors, isSubmitting },
+    formState: { isSubmitting },
   } = useForm<PartyFormSchemaType>({
     resolver: zodResolver(partyFormSchema),
     defaultValues: {
@@ -66,11 +70,6 @@ export const PartyFormDialog: React.FC<PartyFormDialogProps> = ({
 
   const { showAlert } = useAlert();
 
-  const handleGstinChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value.toUpperCase();
-    setValue("gstin", val);
-  };
-
   const onFormSubmit = async (data: PartyFormSchemaType) => {
     try {
       await onSubmit(data);
@@ -94,60 +93,84 @@ export const PartyFormDialog: React.FC<PartyFormDialogProps> = ({
           </DialogTitle>
         </DialogHeader>
 
-        <form className="space-y-4 py-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="party-name">Party / Buyer Name *</Label>
-            <Input id="party-name" {...register("name")} />
-            {errors.name && (
-              <p className="text-xs text-destructive">{errors.name.message}</p>
+        <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-4 py-2">
+          <Controller
+            control={control}
+            name="name"
+            render={({ field, fieldState }) => (
+              <Field>
+                <FieldLabel required>Party / Buyer Name</FieldLabel>
+                <FieldContent>
+                  <Input {...field} />
+                  {fieldState?.invalid && (
+                    <FieldError errors={[fieldState?.error]} />
+                  )}
+                </FieldContent>
+              </Field>
             )}
-          </div>
+          />
 
-          <div className="space-y-1.5">
-            <Label htmlFor="party-address">Address *</Label>
-            <Textarea id="party-address" rows={3} {...register("address")} />
-            {errors.address && (
-              <p className="text-xs text-destructive">
-                {errors.address.message}
-              </p>
+          <Controller
+            control={control}
+            name="address"
+            render={({ field, fieldState }) => (
+              <Field>
+                <FieldLabel required>Address</FieldLabel>
+                <FieldContent>
+                  <Textarea rows={3} {...field} />
+                  {fieldState?.invalid && (
+                    <FieldError errors={[fieldState?.error]} />
+                  )}
+                </FieldContent>
+              </Field>
             )}
-          </div>
+          />
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="party-gstin">GSTIN/UIN</Label>
-              <Input
-                id="party-gstin"
-                {...register("gstin")}
-                onChange={handleGstinChange}
-              />
-              {errors.gstin && (
-                <p className="text-xs text-destructive">
-                  {errors.gstin.message}
-                </p>
+            <Controller
+              control={control}
+              name="gstin"
+              render={({ field, fieldState }) => (
+                <Field>
+                  <FieldLabel>GSTIN/UIN</FieldLabel>
+                  <FieldContent>
+                    <Input
+                      {...field}
+                      value={field.value ?? ""}
+                      onChange={(e) =>
+                        field.onChange(e.target.value.toUpperCase())
+                      }
+                    />
+                    {fieldState?.invalid && (
+                      <FieldError errors={[fieldState?.error]} />
+                    )}
+                  </FieldContent>
+                </Field>
               )}
-            </div>
+            />
 
-            <div className="space-y-1.5">
-              <Label htmlFor="party-state">State Name & Code *</Label>
-              <Input id="party-state" {...register("stateName")} />
-              {errors.stateName && (
-                <p className="text-xs text-destructive">
-                  {errors.stateName.message}
-                </p>
+            <Controller
+              control={control}
+              name="stateName"
+              render={({ field, fieldState }) => (
+                <Field>
+                  <FieldLabel required>State Name & Code</FieldLabel>
+                  <FieldContent>
+                    <Input {...field} />
+                    {fieldState?.invalid && (
+                      <FieldError errors={[fieldState?.error]} />
+                    )}
+                  </FieldContent>
+                </Field>
               )}
-            </div>
+            />
           </div>
 
           <DialogFooter className="pt-4">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="button"
-              onClick={handleSubmit(onFormSubmit)}
-              disabled={isSubmitting}
-            >
+            <Button type="submit" disabled={isSubmitting}>
               {isSubmitting
                 ? "Saving..."
                 : initialData

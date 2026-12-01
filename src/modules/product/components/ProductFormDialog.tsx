@@ -6,13 +6,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Field,
+  FieldContent,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { AlertVariant } from "@/constants/enums";
 import { useAlert } from "@/context/AlertDialogContext";
 import { zodResolver } from "@hookform/resolvers/zod";
 import React, { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { TProductSchema } from "../schema";
 import { productFormSchema, ProductFormSchemaType } from "../zod";
 
@@ -30,10 +35,10 @@ export const ProductFormDialog: React.FC<ProductFormDialogProps> = ({
   initialData,
 }) => {
   const {
-    register,
+    control,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { isSubmitting },
   } = useForm<ProductFormSchemaType>({
     resolver: zodResolver(productFormSchema),
     defaultValues: {
@@ -78,24 +83,28 @@ export const ProductFormDialog: React.FC<ProductFormDialogProps> = ({
           </DialogTitle>
         </DialogHeader>
 
-        <form className="space-y-4 py-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="prod-name">Product Name / Description *</Label>
-            <Input id="prod-name" {...register("name")} />
-            {errors.name && (
-              <p className="text-xs text-destructive">{errors.name.message}</p>
+        <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-4 py-2">
+          <Controller
+            control={control}
+            name="name"
+            render={({ field, fieldState }) => (
+              <Field>
+                <FieldLabel required>Product Name / Description</FieldLabel>
+                <FieldContent>
+                  <Input {...field} />
+                  {fieldState?.invalid && (
+                    <FieldError errors={[fieldState?.error]} />
+                  )}
+                </FieldContent>
+              </Field>
             )}
-          </div>
+          />
 
           <DialogFooter className="pt-4">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              type="button"
-              onClick={handleSubmit(onFormSubmit)}
-              disabled={isSubmitting}
-            >
+            <Button type="submit" disabled={isSubmitting}>
               {isSubmitting
                 ? "Saving..."
                 : initialData
