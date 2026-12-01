@@ -49,7 +49,7 @@ export function getDatabase() {
   const db = drizzle(instance, { schema });
 
   initTables(db);
-  // seedInitialData(db);
+  seedInitialData(db);
   drizzleDb = db;
 }
 
