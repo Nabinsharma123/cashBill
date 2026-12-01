@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LedgerQueryKeysEnum } from "@/modules/ledger/keys";
+import { PartyQueryKeysEnum } from "@/modules/party/keys";
 import { InvoiceQueryKeysEnum } from "./keys";
 import { TInvoiceSchema } from "./schema";
 
@@ -86,6 +88,12 @@ export const useCreateInvoice = () => {
       queryClient.invalidateQueries({
         queryKey: [InvoiceQueryKeysEnum.getAllInvoices],
       });
+      queryClient.invalidateQueries({
+        queryKey: [PartyQueryKeysEnum.getAllParties],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [LedgerQueryKeysEnum.getAllLedgers],
+      });
     },
   });
 };
@@ -101,6 +109,39 @@ export const useDeleteInvoice = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: [InvoiceQueryKeysEnum.getAllInvoices],
+      });
+    },
+  });
+};
+
+export const useCancelInvoice = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [InvoiceQueryKeysEnum.cancelInvoice],
+    mutationFn: async ({
+      id,
+      reason,
+      createReversalLedger,
+    }: {
+      id: number;
+      reason: string;
+      createReversalLedger: boolean;
+    }): Promise<TInvoiceSchema["Doc"]> => {
+      if (!window.electronAPI) throw new Error("Electron API not available");
+      return await window.electronAPI.cancelInvoice(id, {
+        reason,
+        createReversalLedger,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: [InvoiceQueryKeysEnum.getAllInvoices],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [PartyQueryKeysEnum.getAllParties],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [LedgerQueryKeysEnum.getAllLedgers],
       });
     },
   });

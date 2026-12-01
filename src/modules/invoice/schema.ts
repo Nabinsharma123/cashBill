@@ -23,6 +23,8 @@ export type TInvoiceSchema = {
     totalAmount: number;
     transport?: string | null;
     declaration: string;
+    isCanceled?: boolean;
+    cancelReason?: string | null;
     createdAt?: string;
   };
 

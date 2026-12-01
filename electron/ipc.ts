@@ -249,34 +249,71 @@ export function registerIpcHandlers() {
 
   ipcMain.handle("invoices:create", (_, invoice: schema.InsertInvoice) => {
     try {
-      return db
-        .insert(schema.invoices)
-        .values({
-          invoiceNo: invoice.invoiceNo,
-          invoiceTitle: invoice.invoiceTitle,
-          invoiceDate: invoice.invoiceDate,
-          companyId: invoice.companyId ?? null,
-          partyId: invoice.partyId ?? null,
-          companyName: invoice.companyName,
-          companyAddress: invoice.companyAddress,
-          companyGstin: invoice.companyGstin ?? "",
-          companyStateName: invoice.companyStateName,
-          partyName: invoice.partyName,
-          partyAddress: invoice.partyAddress,
-          partyGstin: invoice.partyGstin ?? "",
-          partyStateName: invoice.partyStateName,
-          items: Array.isArray(invoice.items) ? invoice.items : [],
-          subtotal: toFiniteNumber(invoice.subtotal),
-          gstEntries: Array.isArray(invoice.gstEntries)
-            ? invoice.gstEntries
-            : [],
-          roundOff: toFiniteNumber(invoice.roundOff),
-          totalAmount: toFiniteNumber(invoice.totalAmount),
-          transport: invoice.transport ?? "",
-          declaration: invoice.declaration ?? "",
-        })
-        .returning()
-        .get();
+      return db.transaction((tx) => {
+        const totalAmount = toFiniteNumber(invoice.totalAmount);
+        const createdInvoice = tx
+          .insert(schema.invoices)
+          .values({
+            invoiceNo: invoice.invoiceNo,
+            invoiceTitle: invoice.invoiceTitle,
+            invoiceDate: invoice.invoiceDate,
+            companyId: invoice.companyId ?? null,
+            partyId: invoice.partyId ?? null,
+            companyName: invoice.companyName,
+            companyAddress: invoice.companyAddress,
+            companyGstin: invoice.companyGstin ?? "",
+            companyStateName: invoice.companyStateName,
+            partyName: invoice.partyName,
+            partyAddress: invoice.partyAddress,
+            partyGstin: invoice.partyGstin ?? "",
+            partyStateName: invoice.partyStateName,
+            items: Array.isArray(invoice.items) ? invoice.items : [],
+            subtotal: toFiniteNumber(invoice.subtotal),
+            gstEntries: Array.isArray(invoice.gstEntries)
+              ? invoice.gstEntries
+              : [],
+            roundOff: toFiniteNumber(invoice.roundOff),
+            totalAmount,
+            transport: invoice.transport ?? "",
+            declaration: invoice.declaration ?? "",
+            isCanceled: false,
+            cancelReason: "",
+          })
+          .returning()
+          .get();
+
+        if (createdInvoice.partyId != null) {
+          const party = tx
+            .select()
+            .from(schema.parties)
+            .where(eq(schema.parties.id, createdInvoice.partyId))
+            .get();
+
+          if (party) {
+            const newAmount = toFiniteNumber(party.amount) - totalAmount;
+            tx.update(schema.parties)
+              .set({ amount: newAmount })
+              .where(eq(schema.parties.id, party.id))
+              .run();
+
+            tx.insert(schema.transactionLedgers)
+              .values({
+                partyId: party.id,
+                partyName: party.name,
+                partyGstin: party.gstin ?? "",
+                invoiceId: createdInvoice.id,
+                invoiceNo: createdInvoice.invoiceNo,
+                entryDate: createdInvoice.invoiceDate,
+                description: `Invoice ${createdInvoice.invoiceNo}`,
+                debit: totalAmount,
+                credit: 0,
+              })
+              .run();
+          }
+        }
+
+        return createdInvoice;
+      });
     } catch (err: any) {
       if (err?.code === "SQLITE_CONSTRAINT_UNIQUE") {
         throw new Error(
@@ -287,6 +324,76 @@ export function registerIpcHandlers() {
     }
   });
 
+  ipcMain.handle(
+    "invoices:cancel",
+    (
+      _,
+      id: number,
+      payload: { reason?: string; createReversalLedger?: boolean },
+    ) => {
+      return db.transaction((tx) => {
+        const invoice = tx
+          .select()
+          .from(schema.invoices)
+          .where(eq(schema.invoices.id, id))
+          .get();
+
+        if (!invoice) {
+          throw new Error("Invoice not found");
+        }
+        if (invoice.isCanceled) {
+          throw new Error("Invoice is already canceled");
+        }
+
+        const reason = (payload?.reason ?? "").trim();
+        const updated = tx
+          .update(schema.invoices)
+          .set({
+            isCanceled: true,
+            cancelReason: reason,
+          })
+          .where(eq(schema.invoices.id, id))
+          .returning()
+          .get();
+
+        if (payload?.createReversalLedger && invoice.partyId != null) {
+          const party = tx
+            .select()
+            .from(schema.parties)
+            .where(eq(schema.parties.id, invoice.partyId))
+            .get();
+
+          if (party) {
+            const creditAmount = toFiniteNumber(invoice.totalAmount);
+            const newAmount = toFiniteNumber(party.amount) + creditAmount;
+            tx.update(schema.parties)
+              .set({ amount: newAmount })
+              .where(eq(schema.parties.id, party.id))
+              .run();
+
+            tx.insert(schema.transactionLedgers)
+              .values({
+                partyId: party.id,
+                partyName: party.name,
+                partyGstin: party.gstin ?? "",
+                invoiceId: invoice.id,
+                invoiceNo: invoice.invoiceNo,
+                entryDate: new Date().toISOString().slice(0, 10),
+                description: reason
+                  ? `Cancelled Invoice ${invoice.invoiceNo}: ${reason}`
+                  : `Cancelled Invoice ${invoice.invoiceNo}`,
+                debit: 0,
+                credit: creditAmount,
+              })
+              .run();
+          }
+        }
+
+        return updated;
+      });
+    },
+  );
+
   ipcMain.handle("invoices:delete", (_, id: number) => {
     const result = db
       .delete(schema.invoices)
@@ -294,6 +401,120 @@ export function registerIpcHandlers() {
       .run();
     return { success: result.changes > 0 };
   });
+
+  // ==================== TRANSACTION LEDGERS ====================
+  ipcMain.handle(
+    "ledgers:getAll",
+    (_, params?: { page?: number; limit?: number; search?: string }) => {
+      const requestedPage = Math.max(1, Math.floor(Number(params?.page) || 1));
+      const limit = Math.max(1, Math.floor(Number(params?.limit) || 10));
+      const search = params?.search?.trim();
+
+      let conditions = undefined;
+      if (search) {
+        const escapedSearch = search.replace(/[\\%_]/g, "\\$&");
+        const searchPattern = `%${escapedSearch}%`;
+        conditions = or(
+          sql`${schema.transactionLedgers.partyName} LIKE ${searchPattern} ESCAPE '\\'`,
+          sql`${schema.transactionLedgers.partyGstin} LIKE ${searchPattern} ESCAPE '\\'`,
+          sql`${schema.transactionLedgers.invoiceNo} LIKE ${searchPattern} ESCAPE '\\'`,
+          sql`${schema.transactionLedgers.description} LIKE ${searchPattern} ESCAPE '\\'`,
+          sql`${schema.transactionLedgers.entryDate} LIKE ${searchPattern} ESCAPE '\\'`,
+        );
+      }
+
+      const countQuery = db
+        .select({ total: count() })
+        .from(schema.transactionLedgers);
+
+      const [countResult] = conditions
+        ? countQuery.where(conditions).all()
+        : countQuery.all();
+      const total = countResult?.total || 0;
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      const page = Math.min(requestedPage, totalPages);
+      const offset = (page - 1) * limit;
+
+      const itemsQuery = db
+        .select()
+        .from(schema.transactionLedgers)
+        .orderBy(desc(schema.transactionLedgers.id))
+        .limit(limit)
+        .offset(offset);
+
+      const data = conditions
+        ? itemsQuery.where(conditions).all()
+        : itemsQuery.all();
+
+      return {
+        data,
+        total,
+        page,
+        limit,
+        totalPages,
+      };
+    },
+  );
+
+  ipcMain.handle(
+    "ledgers:create",
+    (
+      _,
+      data: {
+        partyId: number;
+        entryDate: string;
+        description?: string;
+        debit?: number;
+        credit?: number;
+      },
+    ) => {
+      const debit = Math.max(0, toFiniteNumber(data.debit));
+      const credit = Math.max(0, toFiniteNumber(data.credit));
+
+      if (debit <= 0 && credit <= 0) {
+        throw new Error("Enter a debit or credit amount greater than 0");
+      }
+      if (debit > 0 && credit > 0) {
+        throw new Error(
+          "A ledger entry cannot have both debit and credit amounts",
+        );
+      }
+
+      return db.transaction((tx) => {
+        const party = tx
+          .select()
+          .from(schema.parties)
+          .where(eq(schema.parties.id, data.partyId))
+          .get();
+
+        if (!party) {
+          throw new Error("Party not found");
+        }
+
+        const newAmount = toFiniteNumber(party.amount) - debit + credit;
+        tx.update(schema.parties)
+          .set({ amount: newAmount })
+          .where(eq(schema.parties.id, party.id))
+          .run();
+
+        return tx
+          .insert(schema.transactionLedgers)
+          .values({
+            partyId: party.id,
+            partyName: party.name,
+            partyGstin: party.gstin ?? "",
+            invoiceId: null,
+            invoiceNo: null,
+            entryDate: data.entryDate,
+            description: (data.description ?? "").trim(),
+            debit,
+            credit,
+          })
+          .returning()
+          .get();
+      });
+    },
+  );
 
   // ==================== PDF & PRINT ====================
   ipcMain.handle(

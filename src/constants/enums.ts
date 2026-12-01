@@ -81,6 +81,7 @@ export const TAX_PRESET_OPTIONS = [
 export enum NavTab {
   CREATE_INVOICE = "create-invoice",
   INVOICE_HISTORY = "invoice-history",
+  TRANSACTION_LEDGER = "transaction-ledger",
   COMPANIES = "companies",
   PARTIES = "parties",
   PRODUCTS = "products",

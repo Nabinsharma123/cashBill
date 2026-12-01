@@ -1,5 +1,6 @@
 import { PageHeader } from "@/components/layout/PageHeader";
 import { TableFooter } from "@/components/table/TableFooter";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,11 +16,13 @@ import { AlertVariant, InvoiceModalMode } from "@/constants/enums";
 import { useAlert } from "@/context/AlertDialogContext";
 import { usePaginationPayload } from "@/hooks/use-pagination-payload";
 import { formatDateDisplay, formatINR } from "@/lib/utils";
-import { Eye, FileText, Plus, Search, Trash2 } from "lucide-react";
+import { Ban, Eye, FileText, Plus, Search } from "lucide-react";
 import React, { useState } from "react";
+import { InvoiceCancelDialog } from "../components/InvoiceCancelDialog";
 import { InvoiceViewModal } from "../components/InvoiceViewModal";
-import { useDeleteInvoice, useGetPaginatedInvoices } from "../hooks";
+import { useCancelInvoice, useGetPaginatedInvoices } from "../hooks";
 import { TInvoiceSchema } from "../schema";
+import { mapInvoiceDocToPreview } from "../utils";
 
 interface InvoiceHistoryPageProps {
   onNavigateCreate: () => void;
@@ -39,7 +42,7 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
   } = usePaginationPayload({ page: 1, limit: 10 });
 
   const { data: paginationData, isLoading } = useGetPaginatedInvoices(payload);
-  const deleteInvoiceMutation = useDeleteInvoice();
+  const cancelInvoiceMutation = useCancelInvoice();
 
   const invoices = paginationData?.data || [];
   const totalInvoices = paginationData?.total || 0;
@@ -50,45 +53,13 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
   >(null);
 
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-  const { showConfirm, showAlert } = useAlert();
+  const [cancelTarget, setCancelTarget] = useState<
+    TInvoiceSchema["Doc"] | null
+  >(null);
+  const { showAlert } = useAlert();
 
   const handleOpenView = (inv: TInvoiceSchema["Doc"]) => {
-    setSelectedInvoice({
-      company: {
-        address: inv?.companyAddress,
-        gstin: inv?.companyGstin,
-        id: inv?.companyId,
-        name: inv?.companyName,
-        stateName: inv?.companyStateName,
-      },
-      party: {
-        address: inv?.partyAddress,
-        gstin: inv?.partyGstin,
-        id: inv?.partyId,
-        name: inv?.partyName,
-        stateName: inv?.partyStateName,
-      },
-      transport: inv?.transport ?? "",
-      declaration: inv?.declaration,
-      gstEntries: inv?.gstEntries,
-      invoiceDate: inv?.invoiceDate,
-      invoiceNo: inv?.invoiceNo,
-      invoiceTitle: inv?.invoiceTitle,
-      roundOff: inv?.roundOff,
-      items: (inv?.items || [])?.map((item) => ({
-        amount: item?.amount,
-        id: item?.id,
-        per: item?.per,
-        product: {
-          id: item?.productId,
-          name: item?.productName,
-        },
-        quantity: item?.quantity,
-        rate: item?.rate,
-      })),
-      subtotal: inv?.subtotal,
-      totalAmount: inv?.totalAmount,
-    });
+    setSelectedInvoice(mapInvoiceDocToPreview(inv));
     setIsViewModalOpen(true);
   };
 
@@ -159,28 +130,6 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
     }
   };
 
-  const handleDelete = (id: number) => {
-    showConfirm({
-      title: "Delete Invoice",
-      message:
-        "Are you sure you want to delete this invoice? This action cannot be undone.",
-      confirmText: "Delete",
-      variant: AlertVariant.DESTRUCTIVE,
-      onConfirm: async () => {
-        try {
-          await deleteInvoiceMutation.mutateAsync(id);
-        } catch (err: any) {
-          console.error("Failed to delete invoice:", err);
-          showAlert({
-            title: "Delete Failed",
-            message: err.message || String(err),
-            variant: AlertVariant.DESTRUCTIVE,
-          });
-        }
-      },
-    });
-  };
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -237,8 +186,9 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                     <TableHead>Date</TableHead>
                     <TableHead>Issuer Company</TableHead>
                     <TableHead>Buyer (Bill to)</TableHead>
+                    <TableHead>Status</TableHead>
                     <TableHead className="text-right">Amount (₹)</TableHead>
-                    <TableHead className="text-right w-[150px]">
+                    <TableHead className="text-right w-[120px]">
                       Actions
                     </TableHead>
                   </TableRow>
@@ -253,9 +203,17 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                     const partyName = inv.partyName || (inv as any).party_name;
                     const totalAmount =
                       inv.totalAmount ?? (inv as any).total_amount;
+                    const isCanceled = Boolean(
+                      inv.isCanceled ?? (inv as any).is_canceled,
+                    );
+                    const cancelReason =
+                      inv.cancelReason ?? (inv as any).cancel_reason ?? "";
 
                     return (
-                      <TableRow key={inv.id}>
+                      <TableRow
+                        key={inv.id}
+                        className={isCanceled ? "opacity-70" : undefined}
+                      >
                         <TableCell className="font-bold text-foreground font-mono">
                           {invoiceNo}
                         </TableCell>
@@ -274,6 +232,23 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                         >
                           {partyName}
                         </TableCell>
+                        <TableCell>
+                          {isCanceled ? (
+                            <div className="space-y-0.5">
+                              <Badge variant="destructive">Canceled</Badge>
+                              {cancelReason && (
+                                <p
+                                  className="text-[11px] text-muted-foreground max-w-[160px] truncate"
+                                  title={cancelReason}
+                                >
+                                  {cancelReason}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <Badge variant="secondary">Active</Badge>
+                          )}
+                        </TableCell>
                         <TableCell className="text-right font-mono font-bold text-primary">
                           ₹ {formatINR(totalAmount)}
                         </TableCell>
@@ -288,16 +263,18 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                               <Eye className="h-4 w-4" />
                             </Button>
 
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleDelete(inv.id)}
-                              disabled={deleteInvoiceMutation.isPending}
-                              className="text-destructive hover:text-destructive"
-                              title="Delete"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            {!isCanceled && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => setCancelTarget(inv)}
+                                disabled={cancelInvoiceMutation.isPending}
+                                className="text-destructive hover:text-destructive"
+                                title="Cancel Invoice"
+                              >
+                                <Ban className="h-4 w-4" />
+                              </Button>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -334,6 +311,21 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
         }}
         onPrint={handlePrint}
         onExportPdf={(filename) => handleExportPdf(filename)}
+      />
+
+      {/* Cancel Modal */}
+      <InvoiceCancelDialog
+        isOpen={Boolean(cancelTarget)}
+        invoice={cancelTarget}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={async ({ reason, createReversalLedger }) => {
+          if (!cancelTarget) return;
+          await cancelInvoiceMutation.mutateAsync({
+            id: cancelTarget.id,
+            reason,
+            createReversalLedger,
+          });
+        }}
       />
     </div>
   );

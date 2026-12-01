@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table";
 import { AlertVariant } from "@/constants/enums";
 import { useAlert } from "@/context/AlertDialogContext";
+import { formatINR } from "@/lib/utils";
 import { Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import React, { useState } from "react";
 import { PartyFormDialog } from "../components/PartyFormDialog";
@@ -122,31 +123,45 @@ export const PartyListPage: React.FC = () => {
                   <TableHead>GSTIN / UIN</TableHead>
                   <TableHead>State</TableHead>
                   <TableHead>Address</TableHead>
+                  <TableHead className="text-right">Amount (₹)</TableHead>
                   <TableHead className="text-right w-[110px]">
                     Actions
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredParties.map((p, index) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      {index + 1}
-                    </TableCell>
-                    <TableCell className="font-semibold text-foreground">
-                      {p.name}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {p.gstin || "—"}
-                    </TableCell>
-                    <TableCell>{p.stateName}</TableCell>
-                    <TableCell
-                      className="text-muted-foreground text-xs max-w-xs truncate"
-                      title={p.address}
-                    >
-                      {p.address}
-                    </TableCell>
-                    <TableCell className="text-right">
+                {filteredParties.map((p, index) => {
+                  const amount = Number(p.amount) || 0;
+                  return (
+                    <TableRow key={p.id}>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {index + 1}
+                      </TableCell>
+                      <TableCell className="font-semibold text-foreground">
+                        {p.name}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {p.gstin || "—"}
+                      </TableCell>
+                      <TableCell>{p.stateName}</TableCell>
+                      <TableCell
+                        className="text-muted-foreground text-xs max-w-xs truncate"
+                        title={p.address}
+                      >
+                        {p.address}
+                      </TableCell>
+                      <TableCell
+                        className={`text-right font-mono font-semibold ${
+                          amount < 0
+                            ? "text-destructive"
+                            : amount > 0
+                              ? "text-emerald-600"
+                              : "text-muted-foreground"
+                        }`}
+                      >
+                        ₹ {formatINR(amount)}
+                      </TableCell>
+                      <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
                         <Button
                           variant="ghost"
@@ -171,7 +186,8 @@ export const PartyListPage: React.FC = () => {
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                  );
+                })}
               </TableBody>
             </Table>
           )}

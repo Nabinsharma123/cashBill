@@ -21,6 +21,7 @@ export const parties = sqliteTable("parties", {
   address: text("address").notNull(),
   gstin: text("gstin").notNull(),
   stateName: text("state_name").notNull(),
+  amount: real("amount").notNull().default(0),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`),
 });
 
@@ -64,8 +65,30 @@ export const invoices = sqliteTable("invoices", {
   totalAmount: real("total_amount").notNull(),
   transport: text("transport"),
   declaration: text("declaration"),
+  isCanceled: integer("is_canceled", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  cancelReason: text("cancel_reason").default(""),
   createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`),
 });
 
 export type InvoiceDoc = typeof invoices.$inferSelect;
 export type InsertInvoice = typeof invoices.$inferInsert;
+
+// 5. Transaction Ledgers Table Schema
+export const transactionLedgers = sqliteTable("transaction_ledgers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  partyId: integer("party_id").notNull(),
+  partyName: text("party_name").notNull(),
+  partyGstin: text("party_gstin").notNull().default(""),
+  invoiceId: integer("invoice_id"),
+  invoiceNo: text("invoice_no"),
+  entryDate: text("entry_date").notNull(),
+  description: text("description").notNull().default(""),
+  debit: real("debit").notNull().default(0),
+  credit: real("credit").notNull().default(0),
+  createdAt: text("created_at").default(sql`CURRENT_TIMESTAMP`),
+});
+
+export type TransactionLedgerDoc = typeof transactionLedgers.$inferSelect;
+export type InsertTransactionLedger = typeof transactionLedgers.$inferInsert;

@@ -27,7 +27,16 @@ export const electronAPI = {
     ipcRenderer.invoke("invoices:getAll", params),
   getInvoiceById: (id: number) => ipcRenderer.invoke("invoices:getById", id),
   createInvoice: (data: any) => ipcRenderer.invoke("invoices:create", data),
+  cancelInvoice: (
+    id: number,
+    data: { reason?: string; createReversalLedger?: boolean },
+  ) => ipcRenderer.invoke("invoices:cancel", id, data),
   deleteInvoice: (id: number) => ipcRenderer.invoke("invoices:delete", id),
+
+  // Transaction Ledgers
+  getLedgers: (params?: { page?: number; limit?: number; search?: string }) =>
+    ipcRenderer.invoke("ledgers:getAll", params),
+  createLedger: (data: any) => ipcRenderer.invoke("ledgers:create", data),
 
   // Native PDF & Print
   exportPdf: (defaultFilename: string) =>

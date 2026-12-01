@@ -1,5 +1,12 @@
 import { NavTab } from "@/constants/enums";
-import { Building2, FileText, Package, PlusCircle, Users } from "lucide-react";
+import {
+  BookOpen,
+  Building2,
+  FileText,
+  Package,
+  PlusCircle,
+  Users,
+} from "lucide-react";
 import React from "react";
 
 export { NavTab };
@@ -27,6 +34,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       icon: FileText,
     },
     {
+      id: NavTab.TRANSACTION_LEDGER,
+      label: "Transaction Ledger",
+      icon: BookOpen,
+    },
+    {
       id: NavTab.COMPANIES,
       label: "Companies",
       icon: Building2,
@@ -52,7 +64,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           <div className="p-4 border-b border-border flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-md   text-primary-foreground flex items-center justify-center ">
-                <img src="/public/icon.png" />
+                <img src="./icon.png" />
               </div>
               <div>
                 <div className="font-bold text-base leading-none tracking-tight">

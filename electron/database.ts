@@ -80,6 +80,7 @@ function initTables(drizzleDb: BetterSQLite3Database<typeof schema>) {
       address TEXT NOT NULL,
       gstin TEXT NOT NULL,
       state_name TEXT NOT NULL,
+      amount REAL NOT NULL DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
@@ -120,9 +121,55 @@ function initTables(drizzleDb: BetterSQLite3Database<typeof schema>) {
       total_amount REAL NOT NULL,
       transport TEXT,
       declaration TEXT,
+      is_canceled INTEGER NOT NULL DEFAULT 0,
+      cancel_reason TEXT DEFAULT '',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // 5. Transaction Ledgers Table
+  drizzleDb.run(sql`
+    CREATE TABLE IF NOT EXISTS transaction_ledgers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      party_id INTEGER NOT NULL,
+      party_name TEXT NOT NULL,
+      party_gstin TEXT NOT NULL DEFAULT '',
+      invoice_id INTEGER,
+      invoice_no TEXT,
+      entry_date TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      debit REAL NOT NULL DEFAULT 0,
+      credit REAL NOT NULL DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // Migrate existing tables if columns were added in newer versions
+  ensureColumn(drizzleDb, "parties", "amount", "REAL NOT NULL DEFAULT 0");
+  ensureColumn(
+    drizzleDb,
+    "invoices",
+    "is_canceled",
+    "INTEGER NOT NULL DEFAULT 0",
+  );
+  ensureColumn(drizzleDb, "invoices", "cancel_reason", "TEXT DEFAULT ''");
+}
+
+function ensureColumn(
+  db: BetterSQLite3Database<typeof schema>,
+  tableName: string,
+  columnName: string,
+  columnDef: string,
+) {
+  const columns = db.all<{ name: string }>(
+    sql.raw(`PRAGMA table_info(${tableName})`),
+  );
+  const exists = columns.some((col) => col.name === columnName);
+  if (!exists) {
+    db.run(
+      sql.raw(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDef}`),
+    );
+  }
 }
 
 function seedInitialData(drizzleDb: BetterSQLite3Database<typeof schema>) {

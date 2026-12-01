@@ -5,6 +5,7 @@ export type TPartySchema = {
     address: string;
     gstin?: string;
     stateName: string;
+    amount: number;
     createdAt?: string;
   };
 

@@ -16,7 +16,7 @@ linux:
   category: Office
 win:
   target:
-    - portable
+    - zip
   icon: public/icon.ico
 mac:
   icon: public/icon.icns

@@ -61,7 +61,31 @@ export interface ElectronAPI {
   }>;
   getInvoiceById: (id: number) => Promise<any>;
   createInvoice: (data: any) => Promise<any>;
+  cancelInvoice: (
+    id: number,
+    data: { reason?: string; createReversalLedger?: boolean },
+  ) => Promise<any>;
   deleteInvoice: (id: number) => Promise<{ success: boolean }>;
+
+  // Transaction Ledgers
+  getLedgers: (params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  }) => Promise<{
+    data: any[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  }>;
+  createLedger: (data: {
+    partyId: number;
+    entryDate: string;
+    description?: string;
+    debit?: number;
+    credit?: number;
+  }) => Promise<any>;
 
   // Native PDF & Print
   exportPdf: (
