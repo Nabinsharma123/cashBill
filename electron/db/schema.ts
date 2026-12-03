@@ -65,6 +65,9 @@ export const invoices = sqliteTable("invoices", {
   totalAmount: real("total_amount").notNull(),
   transport: text("transport"),
   declaration: text("declaration"),
+  status: text("status", { enum: ["draft", "published", "canceled"] })
+    .notNull()
+    .default("draft"),
   isCanceled: integer("is_canceled", { mode: "boolean" })
     .notNull()
     .default(false),

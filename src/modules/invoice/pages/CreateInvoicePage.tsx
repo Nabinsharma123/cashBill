@@ -6,7 +6,7 @@ import dayjs from "dayjs";
 import { nanoid } from "nanoid";
 import React, { useEffect, useMemo, useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
-import { useCreateInvoice } from "../hooks";
+import { useCreateInvoice, useUpdateInvoice } from "../hooks";
 import {
   invoiceFormSchema,
   InvoiceFormSchemaType,
@@ -63,6 +63,7 @@ import {
   TAX_PRESET_OPTIONS,
   TaxPreset,
 } from "@/constants/enums";
+import { getTodayFormatted } from "@/lib/utils";
 import {
   Building2,
   Eye,
@@ -74,7 +75,38 @@ import {
 } from "lucide-react";
 import { TInvoiceSchema } from "../schema";
 
-export const CreateInvoicePage: React.FC = () => {
+interface CreateInvoicePageProps {
+  draftInvoice?: TInvoiceSchema["Doc"] | null;
+  onDraftSaved?: (invoice: TInvoiceSchema["Doc"]) => void;
+  onExitEdit?: () => void;
+}
+
+function inferTaxPreset(gstEntries: TInvoiceSchema["GstEntry"][]): TaxPreset {
+  if (!gstEntries || gstEntries.length === 0) return TaxPreset.NO_GST;
+  if (
+    gstEntries.length === 1 &&
+    gstEntries[0].type === GstType.IGST &&
+    gstEntries[0].rate === GstRate.RATE_18
+  ) {
+    return TaxPreset.IGST_18;
+  }
+  if (
+    gstEntries.length === 2 &&
+    gstEntries[0].type === GstType.CGST &&
+    gstEntries[0].rate === GstRate.RATE_9 &&
+    gstEntries[1].type === GstType.SGST &&
+    gstEntries[1].rate === GstRate.RATE_9
+  ) {
+    return TaxPreset.CGST_SGST_9;
+  }
+  return TaxPreset.CUSTOM;
+}
+
+export const CreateInvoicePage: React.FC<CreateInvoicePageProps> = ({
+  draftInvoice,
+  onDraftSaved,
+  onExitEdit,
+}) => {
   // TanStack Query Hooks
   const { data: companies = [] } = useGetAllCompanies();
   const { data: parties = [] } = useGetAllParties();
@@ -84,6 +116,7 @@ export const CreateInvoicePage: React.FC = () => {
   const createPartyMutation = useCreateParty();
   const createProductMutation = useCreateProduct();
   const createInvoiceMutation = useCreateInvoice();
+  const updateInvoiceMutation = useUpdateInvoice();
   const { showAlert } = useAlert();
 
   // Inline Quick Dialog states
@@ -97,6 +130,7 @@ export const CreateInvoicePage: React.FC = () => {
     InvoiceModalMode.PREVIEW,
   );
   const [previewInvoice, setPreviewInvoice] = useState<any>(null);
+
   const [pendingSaveData, setPendingSaveData] =
     useState<InvoiceFormSchemaType | null>(null);
 
@@ -104,7 +138,7 @@ export const CreateInvoicePage: React.FC = () => {
   const {
     control,
     handleSubmit,
-
+    reset,
     setValue,
     getValues,
     formState: { isSubmitting },
@@ -151,6 +185,73 @@ export const CreateInvoicePage: React.FC = () => {
     control,
     name: "gstEntries",
   });
+
+  useEffect(() => {
+    if (draftInvoice) {
+      const gstEntries = Array.isArray(draftInvoice.gstEntries)
+        ? draftInvoice.gstEntries
+        : [];
+      reset({
+        invoiceNo: draftInvoice.invoiceNo,
+        invoiceTitle:
+          (draftInvoice.invoiceTitle as InvoiceTitle) || InvoiceTitle.PROFORMA,
+        invoiceDate: draftInvoice.invoiceDate,
+        company: {
+          id: draftInvoice.companyId,
+          name: draftInvoice.companyName,
+          address: draftInvoice.companyAddress,
+          gstin: draftInvoice.companyGstin ?? "",
+          stateName: draftInvoice.companyStateName,
+        },
+        party: {
+          id: draftInvoice.partyId,
+          name: draftInvoice.partyName,
+          address: draftInvoice.partyAddress,
+          gstin: draftInvoice.partyGstin ?? "",
+          stateName: draftInvoice.partyStateName,
+        },
+        items: (draftInvoice.items || []).map((item) => ({
+          id: item.id || nanoid(5),
+          product: {
+            id: item.productId,
+            name: item.productName,
+          },
+          quantity: item.quantity,
+          rate: item.rate,
+          per: (item.per as QuantityUnit) || QuantityUnit.SET,
+          amount: item.amount,
+        })),
+        taxPreset: inferTaxPreset(gstEntries),
+        gstEntries,
+        roundOff: draftInvoice.roundOff ?? 0,
+        transport: draftInvoice.transport ?? "",
+        declaration:
+          draftInvoice.declaration ||
+          "We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.",
+      });
+    } else {
+      reset({
+        invoiceNo: `INV-${dayjs().format("YYYYMMDD-HHmm")}`,
+        invoiceTitle: InvoiceTitle.PROFORMA,
+        invoiceDate: getTodayFormatted(),
+        items: [
+          {
+            amount: 0,
+            id: nanoid(5),
+            per: QuantityUnit.SET,
+            quantity: 1,
+            rate: 0,
+          },
+        ],
+        taxPreset: TaxPreset.NO_GST,
+        gstEntries: [],
+        roundOff: 0,
+        transport: "",
+        declaration:
+          "We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.",
+      });
+    }
+  }, [draftInvoice, reset]);
 
   const companyOptions: ComboboxOption[] = useMemo(
     () =>
@@ -478,37 +579,46 @@ export const CreateInvoicePage: React.FC = () => {
   // 3. Modal save execution
   const handleModalSave = async () => {
     if (!pendingSaveData) return;
+    const payload = {
+      invoiceNo: pendingSaveData.invoiceNo.trim(),
+      invoiceTitle: pendingSaveData.invoiceTitle,
+      invoiceDate: pendingSaveData.invoiceDate,
+      companyId: pendingSaveData.company?.id,
+      partyId: pendingSaveData.party?.id,
+      companyName: pendingSaveData.company?.name,
+      companyAddress: pendingSaveData.company?.address,
+      companyGstin: pendingSaveData.company?.gstin || "",
+      companyStateName: pendingSaveData.company?.stateName,
+      partyName: pendingSaveData.party?.name,
+      partyAddress: pendingSaveData.party?.address,
+      partyGstin: pendingSaveData.party?.gstin || "",
+      partyStateName: pendingSaveData.party?.stateName,
+      items: (pendingSaveData?.items || [])?.map((item) => ({
+        amount: item?.amount,
+        id: item?.id,
+        per: item?.per,
+        productName: item?.product?.name,
+        quantity: item?.quantity,
+        rate: item?.rate,
+        productId: item?.product?.id,
+      })),
+      subtotal: subtotal,
+      gstEntries: pendingSaveData.gstEntries,
+      roundOff: Number(pendingSaveData.roundOff) || 0,
+      totalAmount: totalAmount,
+      transport: pendingSaveData.transport?.trim() || "",
+      declaration: pendingSaveData.declaration || "",
+    };
+
     try {
-      await createInvoiceMutation.mutateAsync({
-        invoiceNo: pendingSaveData.invoiceNo.trim(),
-        invoiceTitle: pendingSaveData.invoiceTitle,
-        invoiceDate: pendingSaveData.invoiceDate,
-        companyId: pendingSaveData.company?.id,
-        partyId: pendingSaveData.party?.id,
-        companyName: pendingSaveData.company?.name,
-        companyAddress: pendingSaveData.company?.address,
-        companyGstin: pendingSaveData.company?.gstin || "",
-        companyStateName: pendingSaveData.company?.stateName,
-        partyName: pendingSaveData.party?.name,
-        partyAddress: pendingSaveData.party?.address,
-        partyGstin: pendingSaveData.party?.gstin || "",
-        partyStateName: pendingSaveData.party?.stateName,
-        items: (pendingSaveData?.items || [])?.map((item) => ({
-          amount: item?.amount,
-          id: item?.id,
-          per: item?.per,
-          productName: item?.product?.name,
-          quantity: item?.quantity,
-          rate: item?.rate,
-          productId: item?.product?.id,
-        })),
-        subtotal: subtotal,
-        gstEntries: pendingSaveData.gstEntries,
-        roundOff: Number(pendingSaveData.roundOff) || 0,
-        totalAmount: totalAmount,
-        transport: pendingSaveData.transport?.trim() || "",
-        declaration: pendingSaveData.declaration || "",
-      });
+      const savedInvoice = draftInvoice
+        ? await updateInvoiceMutation.mutateAsync({
+            id: draftInvoice.id,
+            payload,
+          })
+        : await createInvoiceMutation.mutateAsync(payload);
+
+      onDraftSaved?.(savedInvoice);
 
       // Replace save button with print and download
       setModalMode(InvoiceModalMode.PREVIEW_WITH_PRINT);
@@ -525,10 +635,15 @@ export const CreateInvoicePage: React.FC = () => {
   return (
     <form onSubmit={handleSubmit(onFormValidForSave)} className="space-y-6">
       <PageHeader
-        title="Create Invoice"
+        title={draftInvoice ? "Edit Draft Invoice" : "Create Invoice"}
         bordered
         actions={
           <>
+            {draftInvoice && onExitEdit && (
+              <Button type="button" variant="ghost" onClick={onExitEdit}>
+                Cancel Edit
+              </Button>
+            )}
             {/* Preview button: opens preview modal with no print or download */}
             <Button
               type="button"
@@ -542,10 +657,15 @@ export const CreateInvoicePage: React.FC = () => {
             {/* Save button: validates form and opens modal with Save button */}
             <Button
               type="submit"
-              disabled={isSubmitting || createInvoiceMutation.isPending}
+              disabled={
+                isSubmitting ||
+                createInvoiceMutation.isPending ||
+                updateInvoiceMutation.isPending
+              }
               className="flex items-center gap-1.5"
             >
-              <Save className="h-4 w-4" /> Save Invoice
+              <Save className="h-4 w-4" />{" "}
+              {draftInvoice ? "Update Draft" : "Save as Draft"}
             </Button>
           </>
         }
@@ -1030,160 +1150,169 @@ export const CreateInvoicePage: React.FC = () => {
                 {/* GST Entries */}
                 {useWatch({ control, name: "taxPreset" }) !==
                   TaxPreset.NO_GST && (
-                <div className="space-y-2">
-                  <div className="flex justify-between items-center">
-                    <Label className="text-xs font-semibold text-foreground">
-                      GST Entries ({gstFields.length})
-                    </Label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setValue("taxPreset", TaxPreset.CUSTOM);
-                        appendGst({
-                          id: nanoid(5),
-                          type: GstType.GST,
-                          rate: GstRate.RATE_18,
-                          amount: Number(((subtotal * 18) / 100).toFixed(2)),
-                        });
-                      }}
-                      className="text-xs flex items-center gap-1 h-7 px-2.5"
-                    >
-                      <Plus className="h-3 w-3" /> Add GST Row
-                    </Button>
-                  </div>
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-center">
+                      <Label className="text-xs font-semibold text-foreground">
+                        GST Entries ({gstFields.length})
+                      </Label>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setValue("taxPreset", TaxPreset.CUSTOM);
+                          appendGst({
+                            id: nanoid(5),
+                            type: GstType.GST,
+                            rate: GstRate.RATE_18,
+                            amount: Number(((subtotal * 18) / 100).toFixed(2)),
+                          });
+                        }}
+                        className="text-xs flex items-center gap-1 h-7 px-2.5"
+                      >
+                        <Plus className="h-3 w-3" /> Add GST Row
+                      </Button>
+                    </div>
 
-                  <div className="rounded-md border border-border bg-white dark:bg-background divide-y divide-border/70 overflow-hidden">
-                    {gstFields.length === 0 ? (
-                      <div className="px-3 py-4 text-center text-xs text-muted-foreground">
-                        No GST entries applied. Click &quot;Add GST Row&quot; to
-                        add one.
-                      </div>
-                    ) : (
-                      gstFields.map((field, index) => (
-                        <div
-                          key={field.id}
-                          className="flex items-center gap-2.5 px-3 py-2 text-xs"
-                        >
-                          {/* GST dropdown */}
-                          <div className="w-[115px]">
-                            <Controller
-                              control={control}
-                              name={`gstEntries.${index}.type`}
-                              render={({ field, fieldState }) => (
-                                <Field>
-                                  <FieldContent>
-                                    <Select
-                                      value={String(field?.value)}
-                                      onValueChange={(val) => {
-                                        setValue("taxPreset", TaxPreset.CUSTOM);
-                                        field.onChange(val);
-                                      }}
-                                    >
-                                      <SelectTrigger className="h-8 text-xs">
-                                        <SelectValue />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {GST_TYPE_OPTIONS.map((opt) => (
-                                          <SelectItem
-                                            key={opt.value}
-                                            value={opt.value}
-                                          >
-                                            {opt.label}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-
-                                    {fieldState?.invalid && (
-                                      <FieldError
-                                        errors={[fieldState?.error]}
-                                      />
-                                    )}
-                                  </FieldContent>
-                                </Field>
-                              )}
-                            />
-                          </div>
-
-                          {/* Rate dropdown */}
-                          <div className="w-[100px]">
-                            <Controller
-                              control={control}
-                              name={`gstEntries.${index}.rate`}
-                              render={({ field, fieldState }) => (
-                                <Field>
-                                  <FieldContent>
-                                    <Select
-                                      value={String(field?.value)}
-                                      onValueChange={(val) => {
-                                        setValue("taxPreset", TaxPreset.CUSTOM);
-                                        const rateNum = Number(val) as GstRate;
-
-                                        field?.onChange(rateNum);
-                                        const newAmt = Number(
-                                          ((subtotal * rateNum) / 100).toFixed(
-                                            2,
-                                          ),
-                                        );
-                                        setValue(
-                                          `gstEntries.${index}.amount`,
-                                          newAmt,
-                                        );
-                                      }}
-                                    >
-                                      <SelectTrigger className="h-8 text-xs">
-                                        <SelectValue />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {GST_RATE_OPTIONS.map((opt) => (
-                                          <SelectItem
-                                            key={opt.value}
-                                            value={String(opt.value)}
-                                          >
-                                            {opt.label}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-
-                                    {fieldState?.invalid && (
-                                      <FieldError
-                                        errors={[fieldState?.error]}
-                                      />
-                                    )}
-                                  </FieldContent>
-                                </Field>
-                              )}
-                            />
-                          </div>
-
-                          {/* Calculated amount */}
-                          <div className="flex-1 text-right font-mono font-semibold tabular-nums pr-1">
-                            ₹{" "}
-                            {(
-                              Number(watchedGstEntries[index]?.amount) || 0
-                            ).toFixed(2)}
-                          </div>
-
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => {
-                              setValue("taxPreset", TaxPreset.CUSTOM);
-                              removeGst(index);
-                            }}
-                            className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                    <div className="rounded-md border border-border bg-white dark:bg-background divide-y divide-border/70 overflow-hidden">
+                      {gstFields.length === 0 ? (
+                        <div className="px-3 py-4 text-center text-xs text-muted-foreground">
+                          No GST entries applied. Click &quot;Add GST Row&quot;
+                          to add one.
                         </div>
-                      ))
-                    )}
+                      ) : (
+                        gstFields.map((field, index) => (
+                          <div
+                            key={field.id}
+                            className="flex items-center gap-2.5 px-3 py-2 text-xs"
+                          >
+                            {/* GST dropdown */}
+                            <div className="w-[115px]">
+                              <Controller
+                                control={control}
+                                name={`gstEntries.${index}.type`}
+                                render={({ field, fieldState }) => (
+                                  <Field>
+                                    <FieldContent>
+                                      <Select
+                                        value={String(field?.value)}
+                                        onValueChange={(val) => {
+                                          setValue(
+                                            "taxPreset",
+                                            TaxPreset.CUSTOM,
+                                          );
+                                          field.onChange(val);
+                                        }}
+                                      >
+                                        <SelectTrigger className="h-8 text-xs">
+                                          <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {GST_TYPE_OPTIONS.map((opt) => (
+                                            <SelectItem
+                                              key={opt.value}
+                                              value={opt.value}
+                                            >
+                                              {opt.label}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+
+                                      {fieldState?.invalid && (
+                                        <FieldError
+                                          errors={[fieldState?.error]}
+                                        />
+                                      )}
+                                    </FieldContent>
+                                  </Field>
+                                )}
+                              />
+                            </div>
+
+                            {/* Rate dropdown */}
+                            <div className="w-[100px]">
+                              <Controller
+                                control={control}
+                                name={`gstEntries.${index}.rate`}
+                                render={({ field, fieldState }) => (
+                                  <Field>
+                                    <FieldContent>
+                                      <Select
+                                        value={String(field?.value)}
+                                        onValueChange={(val) => {
+                                          setValue(
+                                            "taxPreset",
+                                            TaxPreset.CUSTOM,
+                                          );
+                                          const rateNum = Number(
+                                            val,
+                                          ) as GstRate;
+
+                                          field?.onChange(rateNum);
+                                          const newAmt = Number(
+                                            (
+                                              (subtotal * rateNum) /
+                                              100
+                                            ).toFixed(2),
+                                          );
+                                          setValue(
+                                            `gstEntries.${index}.amount`,
+                                            newAmt,
+                                          );
+                                        }}
+                                      >
+                                        <SelectTrigger className="h-8 text-xs">
+                                          <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {GST_RATE_OPTIONS.map((opt) => (
+                                            <SelectItem
+                                              key={opt.value}
+                                              value={String(opt.value)}
+                                            >
+                                              {opt.label}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+
+                                      {fieldState?.invalid && (
+                                        <FieldError
+                                          errors={[fieldState?.error]}
+                                        />
+                                      )}
+                                    </FieldContent>
+                                  </Field>
+                                )}
+                              />
+                            </div>
+
+                            {/* Calculated amount */}
+                            <div className="flex-1 text-right font-mono font-semibold tabular-nums pr-1">
+                              ₹{" "}
+                              {(
+                                Number(watchedGstEntries[index]?.amount) || 0
+                              ).toFixed(2)}
+                            </div>
+
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => {
+                                setValue("taxPreset", TaxPreset.CUSTOM);
+                                removeGst(index);
+                              }}
+                              className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        ))
+                      )}
+                    </div>
                   </div>
-                </div>
                 )}
 
                 {/* Round Off */}
@@ -1313,7 +1442,10 @@ export const CreateInvoicePage: React.FC = () => {
           }
         }}
         onSave={handleModalSave}
-        isSaving={createInvoiceMutation.isPending}
+        saveLabel={draftInvoice ? "Update Draft" : "Save as Draft"}
+        isSaving={
+          createInvoiceMutation.isPending || updateInvoiceMutation.isPending
+        }
         onPrint={printCurrentInvoice}
         onExportPdf={exportPdf}
       />

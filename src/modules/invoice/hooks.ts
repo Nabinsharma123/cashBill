@@ -146,3 +146,50 @@ export const useCancelInvoice = () => {
     },
   });
 };
+
+export const useUpdateInvoice = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [InvoiceQueryKeysEnum.updateInvoice],
+    mutationFn: async ({
+      id,
+      payload,
+    }: {
+      id: number;
+      payload: TInvoiceSchema["CreatePayload"];
+    }): Promise<TInvoiceSchema["Doc"]> => {
+      if (!window.electronAPI) throw new Error("Electron API not available");
+      return await window.electronAPI.updateInvoice(id, payload);
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: [InvoiceQueryKeysEnum.getAllInvoices],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [InvoiceQueryKeysEnum.getInvoice, variables.id],
+      });
+    },
+  });
+};
+
+export const usePublishInvoice = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [InvoiceQueryKeysEnum.publishInvoice],
+    mutationFn: async (id: number): Promise<TInvoiceSchema["Doc"]> => {
+      if (!window.electronAPI) throw new Error("Electron API not available");
+      return await window.electronAPI.publishInvoice(id);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: [InvoiceQueryKeysEnum.getAllInvoices],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [PartyQueryKeysEnum.getAllParties],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [LedgerQueryKeysEnum.getAllLedgers],
+      });
+    },
+  });
+};

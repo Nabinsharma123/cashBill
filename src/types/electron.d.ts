@@ -61,6 +61,8 @@ export interface ElectronAPI {
   }>;
   getInvoiceById: (id: number) => Promise<any>;
   createInvoice: (data: any) => Promise<any>;
+  updateInvoice: (id: number, data: any) => Promise<any>;
+  publishInvoice: (id: number) => Promise<any>;
   cancelInvoice: (
     id: number,
     data: { reason?: string; createReversalLedger?: boolean },

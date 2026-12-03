@@ -1,4 +1,10 @@
-import { GstRate, GstType, InvoiceTitle, TaxPreset } from "@/constants/enums";
+import {
+  GstRate,
+  GstType,
+  InvoiceStatus,
+  InvoiceTitle,
+  TaxPreset,
+} from "@/constants/enums";
 
 export type TInvoiceSchema = {
   Doc: {
@@ -23,6 +29,7 @@ export type TInvoiceSchema = {
     totalAmount: number;
     transport?: string | null;
     declaration: string;
+    status?: InvoiceStatus;
     isCanceled?: boolean;
     cancelReason?: string | null;
     createdAt?: string;

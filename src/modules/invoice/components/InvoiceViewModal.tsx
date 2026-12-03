@@ -22,6 +22,7 @@ export interface InvoiceViewModalProps {
   onExportPdf?: (filename: string) => void;
   onSave?: () => Promise<void> | void;
   isSaving?: boolean;
+  saveLabel?: string;
 }
 
 export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
@@ -33,6 +34,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
   onExportPdf,
   onSave,
   isSaving = false,
+  saveLabel = "Save as Draft",
 }) => {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
@@ -75,7 +77,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                   className="h-8 text-xs flex items-center gap-1.5"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  {isSaving ? "Saving..." : "Save Invoice"}
+                  {isSaving ? "Saving..." : saveLabel}
                 </Button>
               </div>
             )}

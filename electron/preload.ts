@@ -27,6 +27,9 @@ export const electronAPI = {
     ipcRenderer.invoke("invoices:getAll", params),
   getInvoiceById: (id: number) => ipcRenderer.invoke("invoices:getById", id),
   createInvoice: (data: any) => ipcRenderer.invoke("invoices:create", data),
+  updateInvoice: (id: number, data: any) =>
+    ipcRenderer.invoke("invoices:update", id, data),
+  publishInvoice: (id: number) => ipcRenderer.invoke("invoices:publish", id),
   cancelInvoice: (
     id: number,
     data: { reason?: string; createReversalLedger?: boolean },

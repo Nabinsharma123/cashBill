@@ -111,4 +111,10 @@ export enum InvoiceModalMode {
   PREVIEW_WITH_PRINT = "PreviewWithPrint",
 }
 
+export enum InvoiceStatus {
+  DRAFT = "draft",
+  PUBLISHED = "published",
+  CANCELED = "canceled",
+}
+
 

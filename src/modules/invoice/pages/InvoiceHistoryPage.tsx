@@ -12,24 +12,44 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { AlertVariant, InvoiceModalMode } from "@/constants/enums";
+import {
+  AlertVariant,
+  InvoiceModalMode,
+  InvoiceStatus,
+} from "@/constants/enums";
 import { useAlert } from "@/context/AlertDialogContext";
 import { usePaginationPayload } from "@/hooks/use-pagination-payload";
 import { formatDateDisplay, formatINR } from "@/lib/utils";
-import { Ban, Eye, FileText, Plus, Search } from "lucide-react";
+import {
+  Ban,
+  CheckCircle2,
+  Eye,
+  FileText,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import React, { useState } from "react";
 import { InvoiceCancelDialog } from "../components/InvoiceCancelDialog";
 import { InvoiceViewModal } from "../components/InvoiceViewModal";
-import { useCancelInvoice, useGetPaginatedInvoices } from "../hooks";
+import {
+  useCancelInvoice,
+  useDeleteInvoice,
+  useGetPaginatedInvoices,
+  usePublishInvoice,
+} from "../hooks";
 import { TInvoiceSchema } from "../schema";
 import { mapInvoiceDocToPreview } from "../utils";
 
 interface InvoiceHistoryPageProps {
   onNavigateCreate: () => void;
+  onEditDraft: (invoice: TInvoiceSchema["Doc"]) => void;
 }
 
 export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
   onNavigateCreate,
+  onEditDraft,
 }) => {
   const {
     payload,
@@ -43,6 +63,8 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
 
   const { data: paginationData, isLoading } = useGetPaginatedInvoices(payload);
   const cancelInvoiceMutation = useCancelInvoice();
+  const publishInvoiceMutation = usePublishInvoice();
+  const deleteInvoiceMutation = useDeleteInvoice();
 
   const invoices = paginationData?.data || [];
   const totalInvoices = paginationData?.total || 0;
@@ -53,13 +75,66 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
   >(null);
 
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [viewModalMode, setViewModalMode] = useState<InvoiceModalMode>(
+    InvoiceModalMode.PREVIEW_WITH_PRINT,
+  );
   const [cancelTarget, setCancelTarget] = useState<
     TInvoiceSchema["Doc"] | null
   >(null);
-  const { showAlert } = useAlert();
+  const { showAlert, showConfirm } = useAlert();
+
+  const handlePublishDraft = (inv: TInvoiceSchema["Doc"]) => {
+    showConfirm({
+      title: "Publish Invoice",
+      message: `Publish invoice ${inv.invoiceNo} (₹ ${formatINR(inv.totalAmount)})? This will create a debit ledger entry for ${inv.partyName} and lock the invoice from editing.`,
+      confirmText: "Publish",
+      variant: AlertVariant.WARNING,
+      onConfirm: async () => {
+        try {
+          await publishInvoiceMutation.mutateAsync(inv.id);
+        } catch (err: any) {
+          showAlert({
+            title: "Publish Failed",
+            message: err?.message || String(err),
+            variant: AlertVariant.DESTRUCTIVE,
+          });
+        }
+      },
+    });
+  };
+
+  const handleDeleteDraft = (inv: TInvoiceSchema["Doc"]) => {
+    showConfirm({
+      title: "Delete Draft Invoice",
+      message: `Permanently delete draft invoice ${inv.invoiceNo}? This action cannot be undone.`,
+      confirmText: "Delete",
+      variant: AlertVariant.DESTRUCTIVE,
+      onConfirm: async () => {
+        try {
+          await deleteInvoiceMutation.mutateAsync(inv.id);
+        } catch (err: any) {
+          showAlert({
+            title: "Delete Failed",
+            message: err?.message || String(err),
+            variant: AlertVariant.DESTRUCTIVE,
+          });
+        }
+      },
+    });
+  };
 
   const handleOpenView = (inv: TInvoiceSchema["Doc"]) => {
+    const status =
+      inv.status ??
+      (inv.isCanceled || (inv as any).is_canceled
+        ? InvoiceStatus.CANCELED
+        : InvoiceStatus.PUBLISHED);
     setSelectedInvoice(mapInvoiceDocToPreview(inv));
+    setViewModalMode(
+      status === InvoiceStatus.DRAFT
+        ? InvoiceModalMode.PREVIEW
+        : InvoiceModalMode.PREVIEW_WITH_PRINT,
+    );
     setIsViewModalOpen(true);
   };
 
@@ -213,9 +288,14 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                     const partyName = inv.partyName || (inv as any).party_name;
                     const totalAmount =
                       inv.totalAmount ?? (inv as any).total_amount;
-                    const isCanceled = Boolean(
-                      inv.isCanceled ?? (inv as any).is_canceled,
-                    );
+                    const status =
+                      inv.status ??
+                      (inv.isCanceled || (inv as any).is_canceled
+                        ? InvoiceStatus.CANCELED
+                        : InvoiceStatus.PUBLISHED);
+                    const isDraft = status === InvoiceStatus.DRAFT;
+                    const isCanceled = status === InvoiceStatus.CANCELED;
+                    const isPublished = status === InvoiceStatus.PUBLISHED;
                     const cancelReason =
                       inv.cancelReason ?? (inv as any).cancel_reason ?? "";
 
@@ -255,8 +335,15 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                                 </p>
                               )}
                             </div>
+                          ) : isDraft ? (
+                            <Badge
+                              variant="outline"
+                              className="border-amber-500/50 text-amber-600 bg-amber-50"
+                            >
+                              Draft
+                            </Badge>
                           ) : (
-                            <Badge variant="secondary">Active</Badge>
+                            <Badge variant="secondary">Published</Badge>
                           )}
                         </TableCell>
                         <TableCell className="text-right font-mono font-bold text-primary">
@@ -273,7 +360,40 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                               <Eye className="h-4 w-4" />
                             </Button>
 
-                            {!isCanceled && (
+                            {isDraft && (
+                              <>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => onEditDraft(inv)}
+                                  title="Edit Draft"
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => handlePublishDraft(inv)}
+                                  disabled={publishInvoiceMutation.isPending}
+                                  className="text-emerald-600 hover:text-emerald-700"
+                                  title="Publish Invoice"
+                                >
+                                  <CheckCircle2 className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => handleDeleteDraft(inv)}
+                                  disabled={deleteInvoiceMutation.isPending}
+                                  className="text-destructive hover:text-destructive"
+                                  title="Delete Draft"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </>
+                            )}
+
+                            {isPublished && (
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -314,7 +434,7 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
       <InvoiceViewModal
         invoice={selectedInvoice as TInvoiceSchema["Preview"]}
         isOpen={isViewModalOpen}
-        type={InvoiceModalMode.PREVIEW_WITH_PRINT}
+        type={viewModalMode}
         onClose={() => {
           setIsViewModalOpen(false);
           setSelectedInvoice(null);

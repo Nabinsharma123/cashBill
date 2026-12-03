@@ -26,7 +26,12 @@ export function registerIpcHandlers() {
     "companies:create",
     (
       _,
-      data: { name: string; address: string; gstin?: string; stateName: string },
+      data: {
+        name: string;
+        address: string;
+        gstin?: string;
+        stateName: string;
+      },
     ) => {
       return db
         .insert(schema.companies)
@@ -46,7 +51,12 @@ export function registerIpcHandlers() {
     (
       _,
       id: number,
-      data: { name: string; address: string; gstin?: string; stateName: string },
+      data: {
+        name: string;
+        address: string;
+        gstin?: string;
+        stateName: string;
+      },
     ) => {
       const updated = db
         .update(schema.companies)
@@ -88,7 +98,12 @@ export function registerIpcHandlers() {
     "parties:create",
     (
       _,
-      data: { name: string; address: string; gstin?: string; stateName: string },
+      data: {
+        name: string;
+        address: string;
+        gstin?: string;
+        stateName: string;
+      },
     ) => {
       return db
         .insert(schema.parties)
@@ -108,7 +123,12 @@ export function registerIpcHandlers() {
     (
       _,
       id: number,
-      data: { name: string; address: string; gstin?: string; stateName: string },
+      data: {
+        name: string;
+        address: string;
+        gstin?: string;
+        stateName: string;
+      },
     ) => {
       const updated = db
         .update(schema.parties)
@@ -249,11 +269,69 @@ export function registerIpcHandlers() {
 
   ipcMain.handle("invoices:create", (_, invoice: schema.InsertInvoice) => {
     try {
-      return db.transaction((tx) => {
+      const totalAmount = toFiniteNumber(invoice.totalAmount);
+      return db
+        .insert(schema.invoices)
+        .values({
+          invoiceNo: invoice.invoiceNo,
+          invoiceTitle: invoice.invoiceTitle,
+          invoiceDate: invoice.invoiceDate,
+          companyId: invoice.companyId ?? null,
+          partyId: invoice.partyId ?? null,
+          companyName: invoice.companyName,
+          companyAddress: invoice.companyAddress,
+          companyGstin: invoice.companyGstin ?? "",
+          companyStateName: invoice.companyStateName,
+          partyName: invoice.partyName,
+          partyAddress: invoice.partyAddress,
+          partyGstin: invoice.partyGstin ?? "",
+          partyStateName: invoice.partyStateName,
+          items: Array.isArray(invoice.items) ? invoice.items : [],
+          subtotal: toFiniteNumber(invoice.subtotal),
+          gstEntries: Array.isArray(invoice.gstEntries)
+            ? invoice.gstEntries
+            : [],
+          roundOff: toFiniteNumber(invoice.roundOff),
+          totalAmount,
+          transport: invoice.transport ?? "",
+          declaration: invoice.declaration ?? "",
+          status: "draft",
+          isCanceled: false,
+          cancelReason: "",
+        })
+        .returning()
+        .get();
+    } catch (err: any) {
+      if (err?.code === "SQLITE_CONSTRAINT_UNIQUE") {
+        throw new Error(
+          `Invoice number "${invoice.invoiceNo}" already exists.`,
+        );
+      }
+      throw err;
+    }
+  });
+
+  ipcMain.handle(
+    "invoices:update",
+    (_, id: number, invoice: schema.InsertInvoice) => {
+      try {
+        const existing = db
+          .select()
+          .from(schema.invoices)
+          .where(eq(schema.invoices.id, id))
+          .get();
+
+        if (!existing) {
+          throw new Error("Invoice not found");
+        }
+        if (existing.status !== "draft") {
+          throw new Error("Only draft invoices can be updated");
+        }
+
         const totalAmount = toFiniteNumber(invoice.totalAmount);
-        const createdInvoice = tx
-          .insert(schema.invoices)
-          .values({
+        return db
+          .update(schema.invoices)
+          .set({
             invoiceNo: invoice.invoiceNo,
             invoiceTitle: invoice.invoiceTitle,
             invoiceDate: invoice.invoiceDate,
@@ -276,52 +354,80 @@ export function registerIpcHandlers() {
             totalAmount,
             transport: invoice.transport ?? "",
             declaration: invoice.declaration ?? "",
-            isCanceled: false,
-            cancelReason: "",
           })
+          .where(eq(schema.invoices.id, id))
           .returning()
           .get();
+      } catch (err: any) {
+        if (err?.code === "SQLITE_CONSTRAINT_UNIQUE") {
+          throw new Error(
+            `Invoice number "${invoice.invoiceNo}" already exists.`,
+          );
+        }
+        throw err;
+      }
+    },
+  );
 
-        if (createdInvoice.partyId != null) {
-          const party = tx
-            .select()
-            .from(schema.parties)
-            .where(eq(schema.parties.id, createdInvoice.partyId))
-            .get();
+  ipcMain.handle("invoices:publish", (_, id: number) => {
+    return db.transaction((tx) => {
+      const invoice = tx
+        .select()
+        .from(schema.invoices)
+        .where(eq(schema.invoices.id, id))
+        .get();
 
-          if (party) {
-            const newAmount = toFiniteNumber(party.amount) - totalAmount;
-            tx.update(schema.parties)
-              .set({ amount: newAmount })
-              .where(eq(schema.parties.id, party.id))
-              .run();
+      if (!invoice) {
+        throw new Error("Invoice not found");
+      }
+      if (invoice.status !== "draft") {
+        throw new Error("Only draft invoices can be published");
+      }
 
-            tx.insert(schema.transactionLedgers)
-              .values({
-                partyId: party.id,
-                partyName: party.name,
-                partyGstin: party.gstin ?? "",
-                invoiceId: createdInvoice.id,
-                invoiceNo: createdInvoice.invoiceNo,
-                entryDate: createdInvoice.invoiceDate,
-                description: `Invoice ${createdInvoice.invoiceNo}`,
-                debit: totalAmount,
-                credit: 0,
-              })
-              .run();
-          }
+      const published = tx
+        .update(schema.invoices)
+        .set({ status: "published" })
+        .where(eq(schema.invoices.id, id))
+        .returning()
+        .get();
+
+      if (invoice.partyId != null) {
+        const party = tx
+          .select()
+          .from(schema.parties)
+          .where(eq(schema.parties.id, invoice.partyId))
+          .get();
+
+        if (!party) {
+          throw new Error(
+            "Associated party not found. Please edit the draft and select a valid party before publishing.",
+          );
         }
 
-        return createdInvoice;
-      });
-    } catch (err: any) {
-      if (err?.code === "SQLITE_CONSTRAINT_UNIQUE") {
-        throw new Error(
-          `Invoice number "${invoice.invoiceNo}" already exists.`,
-        );
+        const totalAmount = toFiniteNumber(invoice.totalAmount);
+        const newAmount = toFiniteNumber(party.amount) - totalAmount;
+        tx.update(schema.parties)
+          .set({ amount: newAmount })
+          .where(eq(schema.parties.id, party.id))
+          .run();
+
+        tx.insert(schema.transactionLedgers)
+          .values({
+            partyId: party.id,
+            partyName: party.name,
+            partyGstin: party.gstin ?? "",
+            invoiceId: invoice.id,
+            invoiceNo: invoice.invoiceNo,
+            entryDate: invoice.invoiceDate,
+            description: `Invoice ${invoice.invoiceNo}`,
+            debit: totalAmount,
+            credit: 0,
+          })
+          .run();
       }
-      throw err;
-    }
+
+      return published;
+    });
   });
 
   ipcMain.handle(
@@ -341,14 +447,15 @@ export function registerIpcHandlers() {
         if (!invoice) {
           throw new Error("Invoice not found");
         }
-        if (invoice.isCanceled) {
-          throw new Error("Invoice is already canceled");
+        if (invoice.status !== "published") {
+          throw new Error("Only published invoices can be canceled");
         }
 
         const reason = (payload?.reason ?? "").trim();
         const updated = tx
           .update(schema.invoices)
           .set({
+            status: "canceled",
             isCanceled: true,
             cancelReason: reason,
           })
@@ -395,6 +502,19 @@ export function registerIpcHandlers() {
   );
 
   ipcMain.handle("invoices:delete", (_, id: number) => {
+    const invoice = db
+      .select()
+      .from(schema.invoices)
+      .where(eq(schema.invoices.id, id))
+      .get();
+
+    if (!invoice) {
+      throw new Error("Invoice not found");
+    }
+    if (invoice.status !== "draft") {
+      throw new Error("Only draft invoices can be deleted");
+    }
+
     const result = db
       .delete(schema.invoices)
       .where(eq(schema.invoices.id, id))
