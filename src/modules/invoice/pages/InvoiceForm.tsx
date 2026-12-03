@@ -164,7 +164,8 @@ export const InvoiceForm: React.FC<CreateInvoicePageProps> = ({
   const [modalMode, setModalMode] = useState<InvoiceModalMode>(
     InvoiceModalMode.PREVIEW,
   );
-  const [previewInvoice, setPreviewInvoice] = useState<any>(null);
+  const [previewInvoice, setPreviewInvoice] =
+    useState<TInvoiceSchema["Preview"]>();
 
   const [pendingSaveData, setPendingSaveData] =
     useState<InvoiceFormSchemaType | null>(null);
@@ -1366,7 +1367,7 @@ export const InvoiceForm: React.FC<CreateInvoicePageProps> = ({
 
       {/* Invoice Preview Modal (Preview, Preview with Save, Preview with Print) */}
       <InvoiceViewModal
-        invoice={previewInvoice}
+        invoice={previewInvoice as TInvoiceSchema["Preview"]}
         isOpen={isViewModalOpen}
         type={modalMode}
         onClose={() => {

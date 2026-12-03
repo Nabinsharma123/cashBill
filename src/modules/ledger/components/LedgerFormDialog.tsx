@@ -156,7 +156,7 @@ export const LedgerFormDialog: React.FC<LedgerFormDialogProps> = ({
             <div className="grid grid-cols-2 gap-3 rounded-md border border-border bg-muted/40 p-3">
               <div>
                 <div className="text-xs text-muted-foreground">
-                  Current Party Amount
+                  Current Amount
                 </div>
                 <div
                   className={`text-base font-mono font-bold ${getAmountColorClass(currentAmount)}`}
@@ -165,9 +165,7 @@ export const LedgerFormDialog: React.FC<LedgerFormDialogProps> = ({
                 </div>
               </div>
               <div className="text-right">
-                <div className="text-xs text-muted-foreground">
-                  Post-Save Amount
-                </div>
+                <div className="text-xs text-muted-foreground">New Amount</div>
                 <div
                   className={`text-base font-mono font-bold ${getAmountColorClass(postSaveAmount)}`}
                 >
