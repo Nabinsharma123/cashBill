@@ -143,22 +143,6 @@ function initTables(drizzleDb: BetterSQLite3Database<typeof schema>) {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
-
-  const invoiceCols = drizzleDb.all<{ name: string }>(
-    sql.raw("PRAGMA table_info(invoices)"),
-  );
-  if (!invoiceCols.some((col) => col.name === "status")) {
-    drizzleDb.run(
-      sql.raw(
-        "ALTER TABLE invoices ADD COLUMN status TEXT NOT NULL DEFAULT 'draft'",
-      ),
-    );
-    drizzleDb.run(
-      sql.raw(
-        "UPDATE invoices SET status = CASE WHEN is_canceled = 1 THEN 'canceled' ELSE 'published' END",
-      ),
-    );
-  }
 }
 
 function seedInitialData(drizzleDb: BetterSQLite3Database<typeof schema>) {

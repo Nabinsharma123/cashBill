@@ -176,13 +176,10 @@ export const InvoiceForm: React.FC<CreateInvoicePageProps> = ({
 
     setValue,
     getValues,
-    formState: { errors },
   } = useForm<InvoiceFormSchemaType>({
     resolver: zodResolver(invoiceFormSchema),
     defaultValues: setFormDefaultValue(draftInvoice),
   });
-
-  console.log(errors);
 
   const {
     fields: itemFields,
