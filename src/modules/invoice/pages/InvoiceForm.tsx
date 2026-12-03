@@ -121,7 +121,7 @@ const setFormDefaultValue = (
           amount: 0,
           id: nanoid(5),
           per: QuantityUnit.SET,
-          product: {} as { id: number; name: string },
+          product: undefined as unknown as { id: number; name: string },
           quantity: 1,
           rate: 0,
         },
@@ -176,11 +176,13 @@ export const InvoiceForm: React.FC<CreateInvoicePageProps> = ({
 
     setValue,
     getValues,
+    formState: { errors },
   } = useForm<InvoiceFormSchemaType>({
     resolver: zodResolver(invoiceFormSchema),
-
     defaultValues: setFormDefaultValue(draftInvoice),
   });
+
+  console.log(errors);
 
   const {
     fields: itemFields,
@@ -199,73 +201,6 @@ export const InvoiceForm: React.FC<CreateInvoicePageProps> = ({
     control,
     name: "gstEntries",
   });
-
-  //   useEffect(() => {
-  //     if (draftInvoice) {
-  //       const gstEntries = Array.isArray(draftInvoice.gstEntries)
-  //         ? draftInvoice.gstEntries
-  //         : [];
-  //       reset({
-  //         invoiceNo: draftInvoice.invoiceNo,
-  //         invoiceTitle:
-  //           (draftInvoice.invoiceTitle as InvoiceTitle) || InvoiceTitle.PROFORMA,
-  //         invoiceDate: draftInvoice.invoiceDate,
-  //         company: {
-  //           id: draftInvoice.companyId,
-  //           name: draftInvoice.companyName,
-  //           address: draftInvoice.companyAddress,
-  //           gstin: draftInvoice.companyGstin ?? "",
-  //           stateName: draftInvoice.companyStateName,
-  //         },
-  //         party: {
-  //           id: draftInvoice.partyId,
-  //           name: draftInvoice.partyName,
-  //           address: draftInvoice.partyAddress,
-  //           gstin: draftInvoice.partyGstin ?? "",
-  //           stateName: draftInvoice.partyStateName,
-  //         },
-  //         items: (draftInvoice.items || []).map((item) => ({
-  //           id: item.id || nanoid(5),
-  //           product: {
-  //             id: item.productId,
-  //             name: item.productName,
-  //           },
-  //           quantity: item.quantity,
-  //           rate: item.rate,
-  //           per: (item.per as QuantityUnit) || QuantityUnit.SET,
-  //           amount: item.amount,
-  //         })),
-  //         taxPreset: inferTaxPreset(gstEntries),
-  //         gstEntries,
-  //         roundOff: draftInvoice.roundOff ?? 0,
-  //         transport: draftInvoice.transport ?? "",
-  //         declaration:
-  //           draftInvoice.declaration ||
-  //           "We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.",
-  //       });
-  //     } else {
-  //       reset({
-  //         invoiceNo: `INV-${dayjs().format("YYYYMMDD-HHmm")}`,
-  //         invoiceTitle: InvoiceTitle.PROFORMA,
-  //         invoiceDate: getTodayFormatted(),
-  //         items: [
-  //           {
-  //             amount: 0,
-  //             id: nanoid(5),
-  //             per: QuantityUnit.SET,
-  //             quantity: 1,
-  //             rate: 0,
-  //           },
-  //         ],
-  //         taxPreset: TaxPreset.NO_GST,
-  //         gstEntries: [],
-  //         roundOff: 0,
-  //         transport: "",
-  //         declaration:
-  //           "We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.",
-  //       });
-  //     }
-  //   }, [draftInvoice, reset]);
 
   const companyOptions: ComboboxOption[] = useMemo(
     () =>

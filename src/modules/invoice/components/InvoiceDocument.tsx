@@ -1,11 +1,12 @@
 import { InvoiceTitle } from "@/constants/enums";
-import { formatDateDisplay, formatINR } from "@/lib/utils";
+import { cn, formatDateDisplay, formatINR } from "@/lib/utils";
 import React from "react";
 import { TInvoiceSchema } from "../schema";
 
 export const InvoiceDocument: React.FC<{
   invoice?: TInvoiceSchema["Preview"] | null;
-}> = ({ invoice }) => {
+  isCensored: boolean;
+}> = ({ invoice, isCensored }) => {
   if (!invoice) return null;
 
   const invoiceTitle = invoice.invoiceTitle || InvoiceTitle.PROFORMA;
@@ -125,7 +126,9 @@ export const InvoiceDocument: React.FC<{
           <div className="mt-2 text-[12.5px] flex flex-col gap-0.5">
             {partyGstin && (
               <div>
-                <span className="font-semibold inline-block w-24">GSTIN/UIN</span>
+                <span className="font-semibold inline-block w-24">
+                  GSTIN/UIN
+                </span>
                 : <span className="font-medium">{partyGstin}</span>
               </div>
             )}
@@ -183,7 +186,12 @@ export const InvoiceDocument: React.FC<{
                   <td className="border-r border-black py-1 px-2 text-center font-medium uppercase">
                     {item.per || "SETS"}
                   </td>
-                  <td className="py-1 px-2 text-right font-semibold">
+                  <td
+                    className={cn(
+                      "py-1 px-2 text-right font-semibold",
+                      isCensored && "hidden",
+                    )}
+                  >
                     {formatINR(Number(item.amount))}
                   </td>
                 </tr>
@@ -202,7 +210,7 @@ export const InvoiceDocument: React.FC<{
               ))}
 
               {/* Subtotal line (rendered when items exist) */}
-              {items.length > 0 && (
+              {items.length > 0 && !isCensored && (
                 <tr className="text-[12px]">
                   <td className="border-r border-black"></td>
                   <td className="border-r border-black py-0.5 px-2 text-right font-medium text-gray-700"></td>
@@ -216,38 +224,41 @@ export const InvoiceDocument: React.FC<{
               )}
 
               {/* Dynamic GST Tax Rows */}
-              {gstEntries.map((gst) => (
-                <tr key={gst.id} className="text-[12px]">
-                  <td className="border-r border-black"></td>
-                  <td className="border-r border-black py-0.5 px-2 text-right font-bold italic">
-                    {gst.type} {gst.rate}%
-                  </td>
-                  <td className="border-r border-black"></td>
-                  <td className="border-r border-black py-0.5 px-2 text-right font-medium">
-                    {gst.rate} %
-                  </td>
-                  <td className="border-r border-black"></td>
-                  <td className="py-0.5 px-2 text-right font-semibold">
-                    {formatINR(gst.amount)}
-                  </td>
-                </tr>
-              ))}
+              {!isCensored &&
+                gstEntries.map((gst) => (
+                  <tr key={gst.id} className="text-[12px]">
+                    <td className="border-r border-black"></td>
+                    <td className="border-r border-black py-0.5 px-2 text-right font-bold italic">
+                      {gst.type} {gst.rate}%
+                    </td>
+                    <td className="border-r border-black"></td>
+                    <td className="border-r border-black py-0.5 px-2 text-right font-medium">
+                      {gst.rate} %
+                    </td>
+                    <td className="border-r border-black"></td>
+                    <td className="py-0.5 px-2 text-right font-semibold">
+                      {formatINR(gst.amount)}
+                    </td>
+                  </tr>
+                ))}
 
               {/* Round Off Row */}
-              <tr className="text-[12px]">
-                <td className="border-r border-black"></td>
-                <td className="border-r border-black py-0.5 px-2 text-right font-bold italic">
-                  ROUND OFF
-                </td>
-                <td className="border-r border-black"></td>
-                <td className="border-r border-black"></td>
-                <td className="border-r border-black"></td>
-                <td className="py-0.5 px-2 text-right font-semibold">
-                  {Number(roundOff) >= 0
-                    ? Number(roundOff).toFixed(2)
-                    : `(${Math.abs(Number(roundOff)).toFixed(2)})`}
-                </td>
-              </tr>
+              {!isCensored && (
+                <tr className="text-[12px]">
+                  <td className="border-r border-black"></td>
+                  <td className="border-r border-black py-0.5 px-2 text-right font-bold italic">
+                    ROUND OFF
+                  </td>
+                  <td className="border-r border-black"></td>
+                  <td className="border-r border-black"></td>
+                  <td className="border-r border-black"></td>
+                  <td className="py-0.5 px-2 text-right font-semibold">
+                    {Number(roundOff) >= 0
+                      ? Number(roundOff).toFixed(2)
+                      : `(${Math.abs(Number(roundOff)).toFixed(2)})`}
+                  </td>
+                </tr>
+              )}
 
               {/* Grand Total Row */}
               <tr className="border-t border-b border-black font-bold text-[13px] bg-gray-50/30">
@@ -260,7 +271,12 @@ export const InvoiceDocument: React.FC<{
                 </td>
                 <td className="border-r border-black"></td>
                 <td className="border-r border-black"></td>
-                <td className="py-1.5 px-2 text-right font-extrabold text-[14px]">
+                <td
+                  className={cn(
+                    "py-1.5 px-2 text-right font-extrabold text-[14px]",
+                    isCensored && "hidden",
+                  )}
+                >
                   ₹ {formatINR(totalAmount)}
                 </td>
               </tr>
