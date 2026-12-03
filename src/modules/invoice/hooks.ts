@@ -8,6 +8,10 @@ export interface InvoicePaginationPayload {
   page: number;
   limit: number;
   search?: string;
+  partyId?: number;
+  companyId?: number;
+  fromDate?: string;
+  toDate?: string;
 }
 
 export interface PaginatedInvoicesResponse {

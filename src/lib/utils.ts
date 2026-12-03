@@ -21,6 +21,13 @@ export function formatDateDisplay(dateStr: string): string {
   return d.format("DD-MMM-YY");
 }
 
+export function formatDateTimeDisplay(dateStr?: string | null): string {
+  if (!dateStr) return "—";
+  const d = dayjs(dateStr);
+  if (!d.isValid()) return dateStr;
+  return d.format("DD-MMM-YY, hh:mm A");
+}
+
 export function getTodayFormatted(): string {
   return dayjs().format("YYYY-MM-DD");
 }

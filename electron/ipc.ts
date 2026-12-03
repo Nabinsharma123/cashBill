@@ -1,4 +1,4 @@
-import { count, desc, eq, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, lte, or, SQL, sql } from "drizzle-orm";
 import { BrowserWindow, dialog, ipcMain } from "electron";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,6 +12,12 @@ import * as schema from "./db/schema";
 function toFiniteNumber(value: unknown, fallback = 0): number {
   const num = Number(value);
   return Number.isFinite(num) ? num : fallback;
+}
+
+/** Returns local wall-clock date and time (`YYYY-MM-DD HH:mm:ss`) without timezone. */
+function getLocalDateTimeString(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 export function registerIpcHandlers() {
@@ -216,22 +222,51 @@ export function registerIpcHandlers() {
   // ==================== INVOICES ====================
   ipcMain.handle(
     "invoices:getAll",
-    (_, params?: { page?: number; limit?: number; search?: string }) => {
+    (
+      _,
+      params?: {
+        page?: number;
+        limit?: number;
+        search?: string;
+        partyId?: number;
+        companyId?: number;
+        fromDate?: string;
+        toDate?: string;
+      },
+    ) => {
       const requestedPage = Math.max(1, Math.floor(Number(params?.page) || 1));
       const limit = Math.max(1, Math.floor(Number(params?.limit) || 10));
       const search = params?.search?.trim();
 
-      let conditions = undefined;
+      const filterClauses: SQL[] = [];
       if (search) {
         const escapedSearch = search.replace(/[\\%_]/g, "\\$&");
         const searchPattern = `%${escapedSearch}%`;
-        conditions = or(
+        const searchCond = or(
           sql`${schema.invoices.invoiceNo} LIKE ${searchPattern} ESCAPE '\\'`,
           sql`${schema.invoices.partyName} LIKE ${searchPattern} ESCAPE '\\'`,
           sql`${schema.invoices.companyName} LIKE ${searchPattern} ESCAPE '\\'`,
           sql`${schema.invoices.invoiceDate} LIKE ${searchPattern} ESCAPE '\\'`,
         );
+        if (searchCond) filterClauses.push(searchCond);
       }
+      if (params?.partyId) {
+        filterClauses.push(eq(schema.invoices.partyId, Number(params.partyId)));
+      }
+      if (params?.companyId) {
+        filterClauses.push(
+          eq(schema.invoices.companyId, Number(params.companyId)),
+        );
+      }
+      if (params?.fromDate) {
+        filterClauses.push(gte(schema.invoices.invoiceDate, params.fromDate));
+      }
+      if (params?.toDate) {
+        filterClauses.push(lte(schema.invoices.invoiceDate, params.toDate));
+      }
+
+      const conditions =
+        filterClauses.length > 0 ? and(...filterClauses) : undefined;
 
       // Count total matching records for pagination
       const countQuery = db
@@ -311,6 +346,7 @@ export function registerIpcHandlers() {
           status: "draft",
           isCanceled: false,
           cancelReason: "",
+          createdAt: getLocalDateTimeString(),
         })
         .returning()
         .get();
@@ -435,6 +471,7 @@ export function registerIpcHandlers() {
             description: `Invoice ${invoice.invoiceNo}`,
             debit: totalAmount,
             credit: 0,
+            createdAt: getLocalDateTimeString(),
           })
           .run();
       }
@@ -504,6 +541,7 @@ export function registerIpcHandlers() {
                   : `Cancelled Invoice ${invoice.invoiceNo}`,
                 debit: 0,
                 credit: creditAmount,
+                createdAt: getLocalDateTimeString(),
               })
               .run();
           }
@@ -538,23 +576,59 @@ export function registerIpcHandlers() {
   // ==================== TRANSACTION LEDGERS ====================
   ipcMain.handle(
     "ledgers:getAll",
-    (_, params?: { page?: number; limit?: number; search?: string }) => {
+    (
+      _,
+      params?: {
+        page?: number;
+        limit?: number;
+        search?: string;
+        partyId?: number;
+        companyId?: number;
+        fromDate?: string;
+        toDate?: string;
+      },
+    ) => {
       const requestedPage = Math.max(1, Math.floor(Number(params?.page) || 1));
       const limit = Math.max(1, Math.floor(Number(params?.limit) || 10));
       const search = params?.search?.trim();
 
-      let conditions = undefined;
+      const filterClauses: SQL[] = [];
       if (search) {
         const escapedSearch = search.replace(/[\\%_]/g, "\\$&");
         const searchPattern = `%${escapedSearch}%`;
-        conditions = or(
+        const searchCond = or(
           sql`${schema.transactionLedgers.partyName} LIKE ${searchPattern} ESCAPE '\\'`,
           sql`${schema.transactionLedgers.partyGstin} LIKE ${searchPattern} ESCAPE '\\'`,
           sql`${schema.transactionLedgers.invoiceNo} LIKE ${searchPattern} ESCAPE '\\'`,
           sql`${schema.transactionLedgers.description} LIKE ${searchPattern} ESCAPE '\\'`,
           sql`${schema.transactionLedgers.entryDate} LIKE ${searchPattern} ESCAPE '\\'`,
         );
+        if (searchCond) filterClauses.push(searchCond);
       }
+      if (params?.partyId) {
+        filterClauses.push(
+          eq(schema.transactionLedgers.partyId, Number(params.partyId)),
+        );
+      }
+      if (params?.companyId) {
+        const companyId = Number(params.companyId);
+        filterClauses.push(
+          sql`EXISTS (SELECT 1 FROM ${schema.invoices} WHERE ${schema.invoices.id} = ${schema.transactionLedgers.invoiceId} AND ${schema.invoices.companyId} = ${companyId})`,
+        );
+      }
+      if (params?.fromDate) {
+        filterClauses.push(
+          gte(schema.transactionLedgers.entryDate, params.fromDate),
+        );
+      }
+      if (params?.toDate) {
+        filterClauses.push(
+          lte(schema.transactionLedgers.entryDate, params.toDate),
+        );
+      }
+
+      const conditions =
+        filterClauses.length > 0 ? and(...filterClauses) : undefined;
 
       const countQuery = db
         .select({ total: count() })
@@ -642,6 +716,7 @@ export function registerIpcHandlers() {
             description: (data.description ?? "").trim(),
             debit,
             credit,
+            createdAt: getLocalDateTimeString(),
           })
           .returning()
           .get();

@@ -52,6 +52,10 @@ export interface ElectronAPI {
     page?: number;
     limit?: number;
     search?: string;
+    partyId?: number;
+    companyId?: number;
+    fromDate?: string;
+    toDate?: string;
   }) => Promise<{
     data: any[];
     total: number;
@@ -74,6 +78,10 @@ export interface ElectronAPI {
     page?: number;
     limit?: number;
     search?: string;
+    partyId?: number;
+    companyId?: number;
+    fromDate?: string;
+    toDate?: string;
   }) => Promise<{
     data: any[];
     total: number;

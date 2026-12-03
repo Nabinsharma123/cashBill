@@ -1,7 +1,9 @@
+import DatePicker from "@/components/date-picker";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { TableFooter } from "@/components/table/TableFooter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Combobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -14,14 +16,24 @@ import {
 import { AlertVariant, InvoiceModalMode } from "@/constants/enums";
 import { useAlert } from "@/context/AlertDialogContext";
 import { usePaginationPayload } from "@/hooks/use-pagination-payload";
-import { formatDateDisplay, formatINR } from "@/lib/utils";
+import {
+  formatDateDisplay,
+  formatDateTimeDisplay,
+  formatINR,
+} from "@/lib/utils";
+import { useGetAllCompanies } from "@/modules/company/hooks";
 import { InvoiceViewModal } from "@/modules/invoice/components/InvoiceViewModal";
 import { TInvoiceSchema } from "@/modules/invoice/schema";
 import { mapInvoiceDocToPreview } from "@/modules/invoice/utils";
+import { useGetAllParties } from "@/modules/party/hooks";
 import { BookOpen, FileText, Plus, Search } from "lucide-react";
 import React, { useState } from "react";
 import { LedgerFormDialog } from "../components/LedgerFormDialog";
-import { useCreateLedger, useGetPaginatedLedgers } from "../hooks";
+import {
+  LedgerPaginationPayload,
+  useCreateLedger,
+  useGetPaginatedLedgers,
+} from "../hooks";
 
 export const TransactionLedgerPage: React.FC = () => {
   const {
@@ -32,8 +44,11 @@ export const TransactionLedgerPage: React.FC = () => {
     onPageSizeChange,
     onPreviousPage,
     onNextPage,
-  } = usePaginationPayload({ page: 1, limit: 10 });
+    handleFilterChange,
+  } = usePaginationPayload<LedgerPaginationPayload>({ page: 1, limit: 10 });
 
+  const { data: parties = [] } = useGetAllParties();
+  const { data: companies = [] } = useGetAllCompanies();
   const { data: paginationData, isLoading } = useGetPaginatedLedgers(payload);
   const createLedgerMutation = useCreateLedger();
   const { showAlert } = useAlert();
@@ -144,8 +159,8 @@ export const TransactionLedgerPage: React.FC = () => {
 
       <Card>
         <CardHeader className="pb-3">
-          <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-            <div className="relative w-full sm:w-80">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative w-full sm:w-64">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search party, invoice #, description..."
@@ -154,6 +169,64 @@ export const TransactionLedgerPage: React.FC = () => {
                 className="pl-9"
               />
             </div>
+
+            <div className="w-full sm:w-52">
+              <Combobox
+                value={payload.partyId ?? null}
+                onChange={(val) =>
+                  handleFilterChange(
+                    "partyId",
+                    val ? Number(val) || undefined : undefined,
+                  )
+                }
+                options={parties.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                  description: p.gstin || p.stateName,
+                }))}
+                placeholder="All Parties"
+                searchPlaceholder="Filter by party..."
+                emptyText="No party found."
+                allowClear
+              />
+            </div>
+
+            <div className="w-full sm:w-52">
+              <Combobox
+                value={payload.companyId ?? null}
+                onChange={(val) =>
+                  handleFilterChange(
+                    "companyId",
+                    val ? Number(val) || undefined : undefined,
+                  )
+                }
+                options={companies.map((c) => ({
+                  value: c.id,
+                  label: c.name,
+                  description: c.gstin || c.stateName,
+                }))}
+                placeholder="All Companies"
+                searchPlaceholder="Filter by company..."
+                emptyText="No company found."
+                allowClear
+              />
+            </div>
+
+            <DatePicker
+              value={payload.fromDate}
+              onChange={(date) => handleFilterChange("fromDate", date)}
+              placeholder="From Date"
+              className="w-full sm:w-[170px]"
+              allowClear
+            />
+
+            <DatePicker
+              value={payload.toDate}
+              onChange={(date) => handleFilterChange("toDate", date)}
+              placeholder="To Date"
+              className="w-full sm:w-[170px]"
+              allowClear
+            />
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -186,6 +259,9 @@ export const TransactionLedgerPage: React.FC = () => {
                     <TableHead className="min-w-[220px]">Description</TableHead>
                     <TableHead className="min-w-[130px] whitespace-nowrap">
                       Invoice
+                    </TableHead>
+                    <TableHead className="min-w-[155px] whitespace-nowrap">
+                      Created At
                     </TableHead>
                     <TableHead className="text-right min-w-[130px] whitespace-nowrap">
                       Debit (₹)
@@ -243,6 +319,11 @@ export const TransactionLedgerPage: React.FC = () => {
                             <span className="text-xs text-muted-foreground">
                               —
                             </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                          {formatDateTimeDisplay(
+                            entry.createdAt ?? (entry as any).created_at,
                           )}
                         </TableCell>
                         <TableCell className="text-right font-mono font-semibold text-destructive">

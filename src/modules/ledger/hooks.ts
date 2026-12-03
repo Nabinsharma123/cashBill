@@ -7,6 +7,10 @@ export interface LedgerPaginationPayload {
   page: number;
   limit: number;
   search?: string;
+  partyId?: number;
+  companyId?: number;
+  fromDate?: string;
+  toDate?: string;
 }
 
 export interface PaginatedLedgersResponse {
