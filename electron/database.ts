@@ -1,6 +1,9 @@
 import type Database from "better-sqlite3";
-import { count, sql } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 import { BetterSQLite3Database, drizzle } from "drizzle-orm/better-sqlite3";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import { readMigrationFiles } from "drizzle-orm/migrator";
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { app } from "electron";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -10,7 +13,35 @@ import * as schema from "./db/schema";
 const require = createRequire(import.meta.url);
 const DatabaseConstructor = require("better-sqlite3");
 
+const drizzleMigrationsTable = sqliteTable("__drizzle_migrations", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  hash: text("hash").notNull(),
+  createdAt: integer("created_at"),
+});
+
 let drizzleDb: BetterSQLite3Database<typeof schema> | null = null;
+let sqliteInstance: Database.Database | null = null;
+let currentDatabaseFolderPath = "";
+let currentDatabasePath = "";
+
+export interface PendingMigrationInfo {
+  tag: string;
+  createdAt: number;
+}
+
+export interface MigrationStatusResult {
+  hasPending: boolean;
+  pendingMigrations: PendingMigrationInfo[];
+  backupPreviewPath: string;
+  databasePath: string;
+}
+
+export interface RunMigrationsResult {
+  success: boolean;
+  backupPath: string;
+  appliedCount?: number;
+  error?: string;
+}
 
 function resolveDatabaseFolderPath(): string {
   if (!app.isPackaged) {
@@ -30,6 +61,18 @@ function resolveDatabaseFolderPath(): string {
   return path.join(path.dirname(app.getPath("exe")), "database");
 }
 
+function resolveMigrationsFolderPath(): string {
+  if (!app.isPackaged) {
+    return path.join(process.cwd(), "drizzle");
+  }
+  return path.join(process.resourcesPath, "drizzle");
+}
+
+function formatTimestamp(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
 export function getDatabase() {
   if (drizzleDb) return;
 
@@ -46,11 +89,10 @@ export function getDatabase() {
   instance.pragma("journal_mode = WAL");
   instance.pragma("foreign_keys = ON");
 
-  const db = drizzle(instance, { schema });
-
-  initTables(db);
-  seedInitialData(db);
-  drizzleDb = db;
+  sqliteInstance = instance;
+  currentDatabaseFolderPath = databaseFolderPath;
+  currentDatabasePath = databasePath;
+  drizzleDb = drizzle(instance, { schema });
 }
 
 export function getDrizzleDb(): BetterSQLite3Database<typeof schema> {
@@ -59,152 +101,109 @@ export function getDrizzleDb(): BetterSQLite3Database<typeof schema> {
   return drizzleDb!;
 }
 
-function initTables(drizzleDb: BetterSQLite3Database<typeof schema>) {
-  // 1. Companies Table
-  drizzleDb.run(sql`
-    CREATE TABLE IF NOT EXISTS companies (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      address TEXT NOT NULL,
-      gstin TEXT NOT NULL,
-      state_name TEXT NOT NULL,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-  `);
+export function getMigrationStatus(): MigrationStatusResult {
+  if (!drizzleDb) {
+    getDatabase();
+  }
 
-  // 2. Parties Table
-  drizzleDb.run(sql`
-    CREATE TABLE IF NOT EXISTS parties (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      address TEXT NOT NULL,
-      gstin TEXT NOT NULL,
-      state_name TEXT NOT NULL,
-      amount REAL NOT NULL DEFAULT 0,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-  `);
+  const migrationsFolder = resolveMigrationsFolderPath();
+  const backupPreviewPath = path.join(
+    currentDatabaseFolderPath,
+    "backup",
+    `database{timestamp}.db`,
+  );
 
-  // 3. Products Table
-  drizzleDb.run(sql`
-    CREATE TABLE IF NOT EXISTS products (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-  `);
+  if (!fs.existsSync(migrationsFolder)) {
+    return {
+      hasPending: false,
+      pendingMigrations: [],
+      backupPreviewPath,
+      databasePath: currentDatabasePath,
+    };
+  }
 
-  // 4. Invoices Table (Single-table storage with JSON items and GST rows)
-  drizzleDb.run(sql`
-    CREATE TABLE IF NOT EXISTS invoices (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      invoice_no TEXT NOT NULL UNIQUE,
-      invoice_title TEXT DEFAULT 'PROFORMA INVOICE',
-      invoice_date TEXT NOT NULL,
-      company_id INTEGER,
-      party_id INTEGER,
-      
-      company_name TEXT NOT NULL,
-      company_address TEXT NOT NULL,
-      company_gstin TEXT NOT NULL,
-      company_state_name TEXT NOT NULL,
-      
-      party_name TEXT NOT NULL,
-      party_address TEXT NOT NULL,
-      party_gstin TEXT NOT NULL,
-      party_state_name TEXT NOT NULL,
-      
-      items_json TEXT NOT NULL,
-      subtotal REAL NOT NULL,
-      gst_entries_json TEXT NOT NULL,
-      round_off REAL DEFAULT 0.0,
-      total_amount REAL NOT NULL,
-      transport TEXT,
-      declaration TEXT,
-      is_canceled INTEGER NOT NULL DEFAULT 0,
-      cancel_reason TEXT DEFAULT '',
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-  `);
+  const migrationFiles = readMigrationFiles({ migrationsFolder });
+  const journalPath = path.join(migrationsFolder, "meta", "_journal.json");
+  let journalEntries: { idx: number; when: number; tag: string }[] = [];
+  if (fs.existsSync(journalPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(journalPath, "utf-8"));
+      journalEntries = Array.isArray(parsed?.entries) ? parsed.entries : [];
+    } catch {
+      journalEntries = [];
+    }
+  }
 
-  // 5. Transaction Ledgers Table
-  drizzleDb.run(sql`
-    CREATE TABLE IF NOT EXISTS transaction_ledgers (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      party_id INTEGER NOT NULL,
-      party_name TEXT NOT NULL,
-      party_gstin TEXT NOT NULL DEFAULT '',
-      invoice_id INTEGER,
-      invoice_no TEXT,
-      entry_date TEXT NOT NULL,
-      description TEXT NOT NULL DEFAULT '',
-      debit REAL NOT NULL DEFAULT 0,
-      credit REAL NOT NULL DEFAULT 0,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-  `);
+  let lastAppliedMillis = 0;
+  const hasMigrationsTable = drizzleDb!.get<{ name: string }>(
+    sql`SELECT name FROM sqlite_master WHERE type='table' AND name='__drizzle_migrations'`,
+  );
+
+  if (hasMigrationsTable) {
+    const row = drizzleDb!
+      .select({ createdAt: drizzleMigrationsTable.createdAt })
+      .from(drizzleMigrationsTable)
+      .orderBy(desc(drizzleMigrationsTable.createdAt))
+      .limit(1)
+      .get();
+    lastAppliedMillis = Number(row?.createdAt ?? 0);
+  }
+
+  const pendingMigrations: PendingMigrationInfo[] = migrationFiles
+    .filter((m) => m.folderMillis > lastAppliedMillis)
+    .map((m) => {
+      const entry = journalEntries.find((e) => e.when === m.folderMillis);
+      return {
+        tag: entry?.tag || `migration_${m.folderMillis}`,
+        createdAt: m.folderMillis,
+      };
+    });
+
+  return {
+    hasPending: pendingMigrations.length > 0,
+    pendingMigrations,
+    backupPreviewPath,
+    databasePath: currentDatabasePath,
+  };
 }
 
-function seedInitialData(drizzleDb: BetterSQLite3Database<typeof schema>) {
-  // 1. Seed Company if empty
-  const [companyRes] = drizzleDb
-    .select({ total: count() })
-    .from(schema.companies)
-    .all();
-
-  if (!companyRes || companyRes.total === 0) {
-    drizzleDb
-      .insert(schema.companies)
-      .values({
-        name: "Biswakarma Engg Co - 24-25",
-        address: "1/1 E Road Bamungachi Howrah-05",
-        gstin: "19AZPPS2562R1Z6",
-        stateName: "West Bengal, Code : 19",
-      })
-      .run();
+export async function runPendingMigrations(): Promise<RunMigrationsResult> {
+  if (!sqliteInstance || !drizzleDb) {
+    getDatabase();
   }
 
-  // 2. Seed Party if empty
-  const [partyRes] = drizzleDb
-    .select({ total: count() })
-    .from(schema.parties)
-    .all();
-
-  if (!partyRes || partyRes.total === 0) {
-    drizzleDb
-      .insert(schema.parties)
-      .values({
-        name: "AGRAWAL TRADERS",
-        address: "BUDHRAM SAH LANE NEAR GANESH MARKET\nDEOGHAR, JHAKHAND",
-        gstin: "20AMIPA4645F1ZN",
-        stateName: "Jharkhand, Code : 20",
-      })
-      .run();
+  const statusBefore = getMigrationStatus();
+  const backupDir = path.join(currentDatabaseFolderPath, "backup");
+  if (!fs.existsSync(backupDir)) {
+    fs.mkdirSync(backupDir, { recursive: true });
   }
 
-  // 3. Seed Products if empty
-  const [productRes] = drizzleDb
-    .select({ total: count() })
-    .from(schema.products)
-    .all();
+  const timestamp = formatTimestamp();
+  const backupPath = path.join(backupDir, `database${timestamp}.db`);
 
-  if (!productRes || productRes.total === 0) {
-    drizzleDb
-      .insert(schema.products)
-      .values([
-        {
-          name: '8" BED JOINTER(SHREYA)',
-        },
-        {
-          name: '10"(M) BED JOINTER (SHREYA)',
-        },
-        {
-          name: '12"(M) BED JOINTER (SHREYA)',
-        },
-        {
-          name: '3.5"(L)BED JOINTER(SHREYA)',
-        },
-      ])
-      .run();
+  try {
+    await sqliteInstance!.backup(backupPath);
+  } catch (err: any) {
+    return {
+      success: false,
+      backupPath,
+      error: `Backup failed: ${err?.message || String(err)}`,
+    };
+  }
+
+  try {
+    const migrationsFolder = resolveMigrationsFolderPath();
+    migrate(drizzleDb!, { migrationsFolder });
+    return {
+      success: true,
+      backupPath,
+      appliedCount: statusBefore.pendingMigrations.length,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      backupPath,
+      error: err?.message || String(err),
+    };
   }
 }

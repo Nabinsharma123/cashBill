@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { AppLayout, NavTab } from "./components/layout/AppLayout";
+import { MigrationDialog } from "./components/MigrationDialog";
 import { AlertDialogProvider } from "./context/AlertDialogContext";
 import { CompanyListPage } from "./modules/company/pages/CompanyListPage";
 import { CreateInvoicePage } from "./modules/invoice/pages/CreateInvoicePage";
@@ -10,6 +11,7 @@ import { ProductListPage } from "./modules/product/pages/ProductListPage";
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>(NavTab.CREATE_INVOICE);
+  const [isDbReady, setIsDbReady] = useState(false);
 
   const handleTabChange = (tab: NavTab) => {
     setActiveTab(tab);
@@ -17,7 +19,9 @@ export const App: React.FC = () => {
 
   return (
     <AlertDialogProvider>
-      <AppLayout activeTab={activeTab} onTabChange={handleTabChange}>
+      <MigrationDialog onReady={() => setIsDbReady(true)} />
+      {isDbReady && (
+        <AppLayout activeTab={activeTab} onTabChange={handleTabChange}>
         {activeTab === NavTab.CREATE_INVOICE && <CreateInvoicePage />}
         {activeTab === NavTab.INVOICE_HISTORY && (
           <InvoiceListPage
@@ -30,7 +34,8 @@ export const App: React.FC = () => {
         {activeTab === NavTab.COMPANIES && <CompanyListPage />}
         {activeTab === NavTab.PARTIES && <PartyListPage />}
         {activeTab === NavTab.PRODUCTS && <ProductListPage />}
-      </AppLayout>
+        </AppLayout>
+      )}
     </AlertDialogProvider>
   );
 };

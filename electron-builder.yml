@@ -6,6 +6,9 @@ files:
   - dist/**/*
   - dist-electron/**/*
   - package.json
+extraResources:
+  - from: drizzle
+    to: drizzle
 asar: true
 asarUnpack:
   - node_modules/better-sqlite3/**/*

@@ -104,6 +104,20 @@ export interface ElectronAPI {
     noPrinters?: boolean;
     error?: string;
   }>;
+
+  // Migrations
+  getMigrationStatus: () => Promise<{
+    hasPending: boolean;
+    pendingMigrations: { tag: string; createdAt: number }[];
+    backupPreviewPath: string;
+    databasePath: string;
+  }>;
+  runMigrations: () => Promise<{
+    success: boolean;
+    backupPath: string;
+    appliedCount?: number;
+    error?: string;
+  }>;
 }
 
 declare global {

@@ -45,6 +45,10 @@ export const electronAPI = {
   exportPdf: (defaultFilename: string) =>
     ipcRenderer.invoke("invoices:exportPdf", defaultFilename),
   printInvoice: () => ipcRenderer.invoke("invoices:print"),
+
+  // Migrations
+  getMigrationStatus: () => ipcRenderer.invoke("migrations:getStatus"),
+  runMigrations: () => ipcRenderer.invoke("migrations:run"),
 };
 
 contextBridge.exposeInMainWorld("electronAPI", electronAPI);

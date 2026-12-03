@@ -2,7 +2,11 @@ import { count, desc, eq, or, sql } from "drizzle-orm";
 import { BrowserWindow, dialog, ipcMain } from "electron";
 import fs from "node:fs";
 import path from "node:path";
-import { getDrizzleDb } from "./database";
+import {
+  getDrizzleDb,
+  getMigrationStatus,
+  runPendingMigrations,
+} from "./database";
 import * as schema from "./db/schema";
 
 function toFiniteNumber(value: unknown, fallback = 0): number {
@@ -12,6 +16,15 @@ function toFiniteNumber(value: unknown, fallback = 0): number {
 
 export function registerIpcHandlers() {
   const db = getDrizzleDb();
+
+  // ==================== MIGRATIONS ====================
+  ipcMain.handle("migrations:getStatus", () => {
+    return getMigrationStatus();
+  });
+
+  ipcMain.handle("migrations:run", async () => {
+    return await runPendingMigrations();
+  });
 
   // ==================== COMPANIES ====================
   ipcMain.handle("companies:getAll", () => {
