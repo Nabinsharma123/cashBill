@@ -86,15 +86,27 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
             {type === InvoiceModalMode.PREVIEW_WITH_PRINT && (
               <div className="flex items-center gap-2">
                 {onPrint && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={onPrint}
-                    className="h-8 text-xs flex items-center gap-1.5"
-                  >
-                    <Printer className="h-3.5 w-3.5" /> Print
-                  </Button>
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={onPrint}
+                      className="h-8 text-xs flex items-center gap-1.5"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Print for Delivery
+                      Rider
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      onClick={onPrint}
+                      className="h-8 text-xs flex items-center gap-1.5"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Full Print
+                    </Button>
+                  </>
                 )}
                 {onExportPdf && (
                   <Button

@@ -124,17 +124,8 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
   };
 
   const handleOpenView = (inv: TInvoiceSchema["Doc"]) => {
-    const status =
-      inv.status ??
-      (inv.isCanceled || (inv as any).is_canceled
-        ? InvoiceStatus.CANCELED
-        : InvoiceStatus.PUBLISHED);
     setSelectedInvoice(mapInvoiceDocToPreview(inv));
-    setViewModalMode(
-      status === InvoiceStatus.DRAFT
-        ? InvoiceModalMode.PREVIEW
-        : InvoiceModalMode.PREVIEW_WITH_PRINT,
-    );
+    setViewModalMode(InvoiceModalMode.PREVIEW_WITH_PRINT);
     setIsViewModalOpen(true);
   };
 
@@ -280,24 +271,16 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                 </TableHeader>
                 <TableBody>
                   {invoices.map((inv) => {
-                    const invoiceNo = inv.invoiceNo || (inv as any).invoice_no;
-                    const invoiceDate =
-                      inv.invoiceDate || (inv as any).invoice_date;
-                    const companyName =
-                      inv.companyName || (inv as any).company_name;
-                    const partyName = inv.partyName || (inv as any).party_name;
-                    const totalAmount =
-                      inv.totalAmount ?? (inv as any).total_amount;
-                    const status =
-                      inv.status ??
-                      (inv.isCanceled || (inv as any).is_canceled
-                        ? InvoiceStatus.CANCELED
-                        : InvoiceStatus.PUBLISHED);
-                    const isDraft = status === InvoiceStatus.DRAFT;
-                    const isCanceled = status === InvoiceStatus.CANCELED;
-                    const isPublished = status === InvoiceStatus.PUBLISHED;
-                    const cancelReason =
-                      inv.cancelReason ?? (inv as any).cancel_reason ?? "";
+                    const invoiceNo = inv.invoiceNo ?? "";
+                    const invoiceDate = inv.invoiceDate ?? "";
+                    const companyName = inv.companyName ?? "";
+                    const partyName = inv.partyName ?? "";
+                    const totalAmount = inv.totalAmount ?? "";
+
+                    const isDraft = inv?.status === InvoiceStatus.DRAFT;
+                    const isCanceled = inv?.status === InvoiceStatus.CANCELED;
+                    const isPublished = inv?.status === InvoiceStatus.PUBLISHED;
+                    const cancelReason = inv.cancelReason ?? "";
 
                     return (
                       <TableRow
@@ -357,7 +340,7 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                               onClick={() => handleOpenView(inv)}
                               title="View / Preview"
                             >
-                              <Eye className="h-4 w-4" />
+                              <Eye size={"17"} />
                             </Button>
 
                             {isDraft && (
@@ -368,7 +351,7 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                                   onClick={() => onEditDraft(inv)}
                                   title="Edit Draft"
                                 >
-                                  <Pencil className="h-4 w-4" />
+                                  <Pencil size={"17"} />
                                 </Button>
                                 <Button
                                   variant="ghost"
@@ -378,7 +361,7 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                                   className="text-emerald-600 hover:text-emerald-700"
                                   title="Publish Invoice"
                                 >
-                                  <CheckCircle2 className="h-4 w-4" />
+                                  <CheckCircle2 size={"17"} />
                                 </Button>
                                 <Button
                                   variant="ghost"
@@ -388,7 +371,7 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                                   className="text-destructive hover:text-destructive"
                                   title="Delete Draft"
                                 >
-                                  <Trash2 className="h-4 w-4" />
+                                  <Trash2 size={"17"} />
                                 </Button>
                               </>
                             )}
@@ -402,7 +385,7 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
                                 className="text-destructive hover:text-destructive"
                                 title="Cancel Invoice"
                               >
-                                <Ban className="h-4 w-4" />
+                                <Ban size={"17"} />
                               </Button>
                             )}
                           </div>
@@ -437,7 +420,7 @@ export const InvoiceHistoryPage: React.FC<InvoiceHistoryPageProps> = ({
         type={viewModalMode}
         onClose={() => {
           setIsViewModalOpen(false);
-          setSelectedInvoice(null);
+          // setSelectedInvoice(null);
         }}
         onPrint={handlePrint}
         onExportPdf={(filename) => handleExportPdf(filename)}

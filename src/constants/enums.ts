@@ -116,5 +116,3 @@ export enum InvoiceStatus {
   PUBLISHED = "published",
   CANCELED = "canceled",
 }
-
-
